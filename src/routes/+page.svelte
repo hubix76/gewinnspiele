@@ -1,0 +1,454 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { store, demoModus } from '#lib/store.svelte.ts';
+	import { supabase } from '#lib/supabase.ts';
+	import Karte from '#lib/Karte.svelte';
+	import Editor from '#lib/Editor.svelte';
+	import type { Art, Gewinnspiel, Kategorie } from '#lib/model.ts';
+	import { ART_LABEL, KATEGORIE_LABEL, effektiverStatus, formatEuro, heuteFaellig, tageBis } from '#lib/model.ts';
+
+	type Ansicht = 'offen' | 'faellig' | 'teilgenommen' | 'gewonnen' | 'archiv' | 'alle';
+	type Frist = 'alle' | 'heute' | 'woche' | 'monat';
+	type Sortierung = 'frist' | 'wert' | 'neu';
+
+	const FILTER_KEY = 'gewinn-filter-v1';
+	const standard = {
+		ansicht: 'offen' as Ansicht,
+		suche: '',
+		frist: 'alle' as Frist,
+		kategorien: [] as Kategorie[],
+		art: '' as Art | '',
+		minWert: 0,
+		ohneWerbung: false,
+		sortierung: 'frist' as Sortierung
+	};
+
+	let f = $state({ ...standard });
+	let filterOffen = $state(false);
+	let editor = $state<{ vorlage: Gewinnspiel | null } | null>(null);
+
+	onMount(() => {
+		try {
+			const raw = localStorage.getItem(FILTER_KEY);
+			if (raw) f = { ...standard, ...JSON.parse(raw), suche: '' };
+		} catch {
+			/* egal */
+		}
+		store.laden();
+	});
+
+	$effect(() => {
+		const { suche, ...rest } = f;
+		try {
+			localStorage.setItem(FILTER_KEY, JSON.stringify(rest));
+		} catch {
+			/* egal */
+		}
+	});
+
+	function passtAnsicht(g: Gewinnspiel, a: Ansicht): boolean {
+		const s = effektiverStatus(g);
+		switch (a) {
+			case 'offen':
+				return s === 'neu' || heuteFaellig(g);
+			case 'faellig':
+				return heuteFaellig(g);
+			case 'teilgenommen':
+				return s === 'teilgenommen';
+			case 'gewonnen':
+				return s === 'gewonnen';
+			case 'archiv':
+				return s === 'abgelaufen' || s === 'verloren' || s === 'ignoriert';
+			default:
+				return true;
+		}
+	}
+
+	let zaehler = $derived({
+		offen: store.liste.filter((g) => passtAnsicht(g, 'offen')).length,
+		faellig: store.liste.filter((g) => passtAnsicht(g, 'faellig')).length,
+		teilgenommen: store.liste.filter((g) => passtAnsicht(g, 'teilgenommen')).length,
+		gewonnen: store.liste.filter((g) => passtAnsicht(g, 'gewonnen')).length,
+		archiv: store.liste.filter((g) => passtAnsicht(g, 'archiv')).length,
+		alle: store.liste.length
+	});
+
+	let gewinnSumme = $derived(
+		store.liste.filter((g) => g.status === 'gewonnen').reduce((s, g) => s + (g.wert_eur ?? 0), 0)
+	);
+
+	let aktiveFilter = $derived(
+		(f.frist !== 'alle' ? 1 : 0) +
+			(f.kategorien.length ? 1 : 0) +
+			(f.art ? 1 : 0) +
+			(f.minWert > 0 ? 1 : 0) +
+			(f.ohneWerbung ? 1 : 0)
+	);
+
+	let ergebnis = $derived.by(() => {
+		const q = f.suche.trim().toLowerCase();
+		const grenze = f.frist === 'heute' ? 0 : f.frist === 'woche' ? 7 : f.frist === 'monat' ? 30 : null;
+		const liste = store.liste.filter((g) => {
+			if (!passtAnsicht(g, f.ansicht)) return false;
+			if (q && !`${g.titel} ${g.veranstalter} ${g.preis ?? ''} ${g.notiz ?? ''}`.toLowerCase().includes(q)) return false;
+			if (grenze !== null) {
+				const t = tageBis(g.einsendeschluss);
+				if (t === null || t < 0 || t > grenze) return false;
+			}
+			if (f.kategorien.length && !f.kategorien.includes(g.kategorie)) return false;
+			if (f.art && g.art !== f.art) return false;
+			if (f.minWert > 0 && (g.wert_eur ?? 0) < f.minWert) return false;
+			if (f.ohneWerbung && g.werbung_pflicht) return false;
+			return true;
+		});
+		const fristWert = (g: Gewinnspiel) => tageBis(g.einsendeschluss) ?? 99999;
+		return liste.sort((a, b) => {
+			if (f.sortierung === 'wert') return (b.wert_eur ?? 0) - (a.wert_eur ?? 0);
+			if (f.sortierung === 'neu') return b.erstellt_am.localeCompare(a.erstellt_am);
+			// Frist: heute faellige zuerst, dann nach Ablauf
+			const fa = heuteFaellig(a) ? 0 : 1;
+			const fb = heuteFaellig(b) ? 0 : 1;
+			return fa - fb || fristWert(a) - fristWert(b);
+		});
+	});
+
+	function toggleKategorie(k: Kategorie) {
+		f.kategorien = f.kategorien.includes(k) ? f.kategorien.filter((x) => x !== k) : [...f.kategorien, k];
+	}
+
+	function filterZuruecksetzen() {
+		f = { ...standard, ansicht: f.ansicht, sortierung: f.sortierung };
+	}
+
+	async function abmelden() {
+		if (demoModus) {
+			try {
+				sessionStorage.removeItem('demo-login');
+			} catch {
+				/* egal */
+			}
+			location.reload();
+			return;
+		}
+		await supabase.auth.signOut();
+	}
+
+	const ANSICHTEN: [Ansicht, string][] = [
+		['offen', 'Offen'],
+		['faellig', 'Heute fällig'],
+		['teilgenommen', 'Teilgenommen'],
+		['gewonnen', 'Gewonnen'],
+		['archiv', 'Archiv'],
+		['alle', 'Alle']
+	];
+</script>
+
+<div class="app">
+	<header class="top">
+		<div class="titelzeile">
+			<h1>Gewinnspiele</h1>
+			<button class="btn klein" onclick={abmelden}>Abmelden</button>
+		</div>
+
+		<div class="stats">
+			<button class="stat" onclick={() => (f.ansicht = 'offen')}>
+				<strong>{zaehler.offen}</strong><span>offen</span>
+			</button>
+			<button class="stat" onclick={() => (f.ansicht = 'faellig')}>
+				<strong>{zaehler.faellig}</strong><span>heute fällig</span>
+			</button>
+			<button class="stat gold" onclick={() => (f.ansicht = 'gewonnen')}>
+				<strong>{zaehler.gewonnen}</strong><span>{gewinnSumme ? formatEuro(gewinnSumme) : 'gewonnen'}</span>
+			</button>
+		</div>
+
+		<div class="suchzeile">
+			<input type="search" placeholder="Suchen …" bind:value={f.suche} aria-label="Suchen" />
+			<button
+				class="btn filterknopf"
+				aria-expanded={filterOffen}
+				onclick={() => (filterOffen = !filterOffen)}
+			>
+				Filter{#if aktiveFilter}<span class="badge">{aktiveFilter}</span>{/if}
+			</button>
+		</div>
+
+		<nav class="ansichten" aria-label="Ansicht">
+			{#each ANSICHTEN as [key, label]}
+				<button class="chip" aria-pressed={f.ansicht === key} onclick={() => (f.ansicht = key)}>
+					{label} <span class="zahl">{zaehler[key]}</span>
+				</button>
+			{/each}
+		</nav>
+	</header>
+
+	{#if filterOffen}
+		<section class="filter" aria-label="Filter">
+			<div class="gruppe">
+				<h4>Einsendeschluss</h4>
+				<div class="chips">
+					{#each [['alle', 'Alle'], ['heute', 'Heute'], ['woche', '7 Tage'], ['monat', '30 Tage']] as [k, l]}
+						<button class="chip" aria-pressed={f.frist === k} onclick={() => (f.frist = k as Frist)}>{l}</button>
+					{/each}
+				</div>
+			</div>
+
+			<div class="gruppe">
+				<h4>Kategorie</h4>
+				<div class="chips">
+					{#each Object.entries(KATEGORIE_LABEL) as [k, l]}
+						<button class="chip" aria-pressed={f.kategorien.includes(k as Kategorie)} onclick={() => toggleKategorie(k as Kategorie)}>{l}</button>
+					{/each}
+				</div>
+			</div>
+
+			<div class="reihe">
+				<label class="feld">Teilnahme per
+					<select bind:value={f.art}>
+						<option value="">Alle</option>
+						{#each Object.entries(ART_LABEL) as [k, l]}<option value={k}>{l}</option>{/each}
+					</select>
+				</label>
+				<label class="feld">Sortierung
+					<select bind:value={f.sortierung}>
+						<option value="frist">Nach Frist</option>
+						<option value="wert">Nach Wert</option>
+						<option value="neu">Zuletzt hinzugefügt</option>
+					</select>
+				</label>
+			</div>
+
+			<label class="feld">
+				Mindestwert: <strong>{f.minWert ? formatEuro(f.minWert) : 'egal'}</strong>
+				<input type="range" min="0" max="2000" step="50" bind:value={f.minWert} />
+			</label>
+
+			<label class="check">
+				<input type="checkbox" bind:checked={f.ohneWerbung} />
+				Nur ohne Pflicht zur Werbeeinwilligung
+			</label>
+
+			<div class="filterfuss">
+				<button class="btn" onclick={filterZuruecksetzen} disabled={!aktiveFilter}>Zurücksetzen</button>
+				<button class="btn primaer" onclick={() => (filterOffen = false)}>{ergebnis.length} anzeigen</button>
+			</div>
+		</section>
+	{/if}
+
+	<main>
+		{#if demoModus}
+			<p class="demo">Demo-Modus mit Beispieldaten. Für echte Daten Supabase verbinden (siehe README).</p>
+		{/if}
+		{#if store.fehler}
+			<p class="fehler" role="alert">{store.fehler}</p>
+		{/if}
+
+		{#if store.laedt && !store.liste.length}
+			<p class="leer">Lädt …</p>
+		{:else if !ergebnis.length}
+			<div class="leer">
+				<p>Keine Gewinnspiele in dieser Ansicht.</p>
+				{#if aktiveFilter || f.suche}
+					<button class="btn" onclick={() => { filterZuruecksetzen(); f.suche = ''; }}>Filter zurücksetzen</button>
+				{/if}
+			</div>
+		{:else}
+			<div class="liste">
+				{#each ergebnis as g (g.id)}
+					<Karte {g} onEdit={(x) => (editor = { vorlage: x })} />
+				{/each}
+			</div>
+		{/if}
+	</main>
+
+	<button class="fab" onclick={() => (editor = { vorlage: null })} aria-label="Gewinnspiel hinzufügen">
+		<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M11 5h2v14h-2zM5 11h14v2H5z"/></svg>
+	</button>
+
+	{#if editor}
+		<Editor vorlage={editor.vorlage} onClose={() => (editor = null)} />
+	{/if}
+</div>
+
+<style>
+	.app {
+		max-width: 640px;
+		margin: 0 auto;
+		min-height: 100dvh;
+		padding-bottom: calc(96px + env(safe-area-inset-bottom));
+	}
+	.top {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		background: color-mix(in srgb, var(--bg) 92%, transparent);
+		backdrop-filter: blur(10px);
+		padding: calc(12px + env(safe-area-inset-top)) 16px 10px;
+		display: grid;
+		gap: 12px;
+		border-bottom: 1px solid var(--line);
+	}
+	.titelzeile {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	h1 {
+		margin: 0;
+		font-size: 24px;
+		letter-spacing: -0.01em;
+	}
+	.stats {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 8px;
+	}
+	.stat {
+		border: 1px solid var(--line);
+		background: var(--surface);
+		border-radius: 12px;
+		padding: 8px 10px;
+		text-align: left;
+		display: grid;
+		line-height: 1.15;
+	}
+	.stat strong {
+		font-size: 22px;
+	}
+	.stat span {
+		font-size: 12px;
+		color: var(--muted);
+	}
+	.stat.gold strong {
+		color: var(--gold);
+	}
+	.suchzeile {
+		display: flex;
+		gap: 8px;
+	}
+	.suchzeile input {
+		flex: 1;
+	}
+	.filterknopf {
+		flex: none;
+	}
+	.filterknopf[aria-expanded='true'] {
+		background: var(--text);
+		color: var(--bg);
+		border-color: var(--text);
+	}
+	.badge {
+		background: var(--accent);
+		color: var(--accent-text);
+		border-radius: 999px;
+		font-size: 12px;
+		min-width: 20px;
+		height: 20px;
+		display: inline-grid;
+		place-items: center;
+		padding: 0 6px;
+	}
+	.ansichten {
+		display: flex;
+		gap: 6px;
+		overflow-x: auto;
+		margin: 0 -16px;
+		padding: 0 16px 2px;
+		scrollbar-width: none;
+	}
+	.ansichten::-webkit-scrollbar {
+		display: none;
+	}
+	.filter {
+		margin: 12px 16px 0;
+		padding: 16px;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		display: grid;
+		gap: 16px;
+	}
+	.gruppe h4 {
+		margin: 0 0 8px;
+		font-size: 14px;
+		color: var(--muted);
+		font-weight: 500;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.reihe {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 10px;
+	}
+	input[type='range'] {
+		padding: 0;
+		min-height: 32px;
+		border: 0;
+		background: transparent;
+		accent-color: var(--accent);
+	}
+	.check {
+		display: flex;
+		gap: 10px;
+		align-items: center;
+		font-size: 15px;
+	}
+	.check input {
+		width: 22px;
+		height: 22px;
+		min-height: 0;
+		accent-color: var(--accent);
+	}
+	.filterfuss {
+		display: flex;
+		gap: 10px;
+	}
+	.filterfuss .primaer {
+		flex: 1;
+	}
+	main {
+		padding: 12px 16px;
+	}
+	.liste {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+	}
+	.leer {
+		text-align: center;
+		color: var(--muted);
+		padding: 48px 0;
+	}
+	.demo {
+		font-size: 13px;
+		background: var(--warn-soft);
+		color: var(--warn);
+		padding: 8px 12px;
+		border-radius: 10px;
+		margin: 0 0 12px;
+	}
+	.fehler {
+		background: var(--danger-soft);
+		color: var(--danger);
+		padding: 8px 12px;
+		border-radius: 10px;
+	}
+	.fab {
+		position: fixed;
+		right: max(16px, calc(50% - 304px));
+		bottom: calc(20px + env(safe-area-inset-bottom));
+		width: 60px;
+		height: 60px;
+		border-radius: 18px;
+		border: 0;
+		background: var(--accent);
+		color: var(--accent-text);
+		box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+		display: grid;
+		place-items: center;
+	}
+</style>

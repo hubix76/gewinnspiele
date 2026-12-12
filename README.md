@@ -1,0 +1,71 @@
+# Gewinnspiele (gewinn.geschmuckelt.de)
+
+Mobile-first Web-App zum Verwalten von Gewinnspielen. SvelteKit 3 (Svelte 5) als reine Client-App, Daten und Login über Supabase, Hosting auf Cloudflare Pages.
+
+Ohne Supabase-Zugangsdaten startet die App im **Demo-Modus** mit Beispieldaten im Browser.
+
+## Lokal starten
+
+```bash
+npm install
+cp .env.example .env   # Werte eintragen, sonst Demo-Modus
+npm run dev
+```
+
+## 1. Supabase einrichten
+
+1. Auf supabase.com ein neues Projekt anlegen (Region: Frankfurt).
+2. **SQL Editor**: Inhalt von `supabase/schema.sql` einfügen und ausführen.
+3. **Authentication > Sign In / Providers**: „Allow new users to sign up“ **ausschalten**. So kann sich niemand außer dir registrieren.
+4. **Authentication > Users > Add user**: deine E-Mail und ein Passwort anlegen, „Auto Confirm User“ anhaken.
+5. **Project Settings > API**: `Project URL` und `anon public` Key kopieren (für Schritt 2).
+
+Hinweis: Kostenlose Supabase-Projekte werden nach etwa einer Woche ohne Nutzung pausiert. Im Dashboard per Klick wieder aktivieren.
+
+## 2. Cloudflare Pages
+
+1. Code in ein (privates) GitHub-Repo pushen.
+2. Cloudflare Dashboard > Workers & Pages > Create > Pages > mit GitHub verbinden, Repo wählen.
+3. Build-Einstellungen:
+   - Framework preset: SvelteKit (oder None)
+   - Build command: `npm run build`
+   - Output directory: `build`
+4. Environment variables (Production):
+   - `VITE_SUPABASE_URL` = Project URL
+   - `VITE_SUPABASE_ANON_KEY` = anon public Key
+   - `VITE_ALIAS_DOMAIN` = `geschmuckelt.de`
+   - `NODE_VERSION` = `22`
+5. Deploy. Danach unter **Custom domains** `gewinn.geschmuckelt.de` hinzufügen.
+
+## 3. DNS bei goneo
+
+Kundencenter > Domain > DNS Eintrag hinzufügen:
+
+| Hostname | Typ | Ziel |
+|---|---|---|
+| gewinn.geschmuckelt.de | CNAME | `<dein-projekt>.pages.dev` |
+
+Den genauen Zielnamen zeigt Cloudflare beim Hinzufügen der Custom Domain an. Bestehende Einträge (MX, SPF, DKIM) nicht anfassen.
+
+## E-Mail-Aliase
+
+Catch-all bei goneo leitet alle unbekannten Adressen `@geschmuckelt.de` an `gewinn@geschmuckelt.de`. Die App schlägt den Alias automatisch aus dem Veranstalter vor (z. B. „Dr. Oetker GmbH“ wird `droetker@geschmuckelt.de`). Ein Alias pro Veranstalter, nie mehrere für dasselbe Gewinnspiel.
+
+## Struktur
+
+```
+supabase/schema.sql      Tabelle, Enums, Row Level Security
+src/lib/model.ts         Typen, Labels, Datums- und Statuslogik
+src/lib/store.svelte.ts  Laden/Speichern (Supabase oder Demo)
+src/lib/alias.ts         Alias-Generator
+src/lib/Karte.svelte     Gewinnspiel-Karte
+src/lib/Editor.svelte    Formular (Bottom Sheet)
+src/lib/Login.svelte     Login
+src/routes/+page.svelte  Liste, Statistik, Filter
+```
+
+## Ideen für später
+
+- Cloudflare Worker: Link einfügen, Titel und Frist automatisch auslesen
+- Tägliche Erinnerung an fällige Gewinnspiele
+- Statistik: Spam pro Alias, Gewinnquote pro Kategorie
