@@ -49,3 +49,6 @@ create policy "eigene lesen"     on public.gewinnspiele for select using (auth.u
 create policy "eigene anlegen"   on public.gewinnspiele for insert with check (auth.uid() = user_id);
 create policy "eigene aendern"   on public.gewinnspiele for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "eigene loeschen"  on public.gewinnspiele for delete using (auth.uid() = user_id);
+
+-- Neuere Supabase-Projekte vergeben keine Tabellenrechte mehr automatisch
+grant select, insert, update, delete on public.gewinnspiele to authenticated;
