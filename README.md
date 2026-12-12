@@ -22,7 +22,11 @@ npm run dev
 
 Hinweis: Kostenlose Supabase-Projekte werden nach etwa einer Woche ohne Nutzung pausiert. Im Dashboard per Klick wieder aktivieren.
 
-## 2. Cloudflare Pages
+## 2. Cloudflare (Workers mit statischen Assets)
+
+Die Datei `wrangler.jsonc` ist schon vorbereitet. Im Dashboard: Workers & Pages > Create > Repository importieren. Build command `npm run build`, Deploy command `npx wrangler deploy`. Die `VITE_*`-Werte als **Build-Variablen** anlegen (Settings > Build > Variables and secrets), nicht als Laufzeit-Variablen.
+
+### Alternative: Cloudflare Pages
 
 1. Code in ein (privates) GitHub-Repo pushen.
 2. Cloudflare Dashboard > Workers & Pages > Create > Pages > mit GitHub verbinden, Repo wählen.
