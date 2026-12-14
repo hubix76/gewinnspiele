@@ -4,6 +4,8 @@ import { aliasFuer } from './alias.ts';
 
 export interface ImportErgebnis {
 	neu: Entwurf[];
+	/** schon vorhandene Eintraege, bei denen sich Link, Frist o. ae. geaendert haben */
+	aktualisieren: { id: string; titel: string; felder: Partial<Gewinnspiel> }[];
 	doppelt: { titel: string; grund: string }[];
 	fehler: string[];
 }
@@ -53,7 +55,7 @@ function text(wert: unknown): string | null {
 
 /** Wertet eingefuegtes JSON aus und trennt neue, doppelte und fehlerhafte Eintraege */
 export function importAuswerten(roh: string, vorhanden: Gewinnspiel[]): ImportErgebnis {
-	const ergebnis: ImportErgebnis = { neu: [], doppelt: [], fehler: [] };
+	const ergebnis: ImportErgebnis = { neu: [], aktualisieren: [], doppelt: [], fehler: [] };
 
 	let daten: unknown;
 	try {
@@ -65,8 +67,10 @@ export function importAuswerten(roh: string, vorhanden: Gewinnspiel[]): ImportEr
 	}
 	const liste = Array.isArray(daten) ? daten : [daten];
 
-	const links = new Set(vorhanden.map((g) => normLink(g.link)).filter(Boolean));
-	const keys = new Set(vorhanden.map((g) => schluessel(g.titel, g.veranstalter)));
+	const nachLink = new Map(vorhanden.filter((g) => g.link).map((g) => [normLink(g.link), g]));
+	const nachKey = new Map(vorhanden.map((g) => [schluessel(g.titel, g.veranstalter), g]));
+	const links = new Set<string>();
+	const keys = new Set<string>();
 
 	liste.forEach((eintrag, i) => {
 		if (!eintrag || typeof eintrag !== 'object') {
@@ -84,7 +88,32 @@ export function importAuswerten(roh: string, vorhanden: Gewinnspiel[]): ImportEr
 		const nl = normLink(link);
 		const key = schluessel(titel, veranstalter);
 		if ((nl && links.has(nl)) || keys.has(key)) {
-			ergebnis.doppelt.push({ titel, grund: 'schon vorhanden' });
+			ergebnis.doppelt.push({ titel, grund: 'doppelt in der Liste' });
+			return;
+		}
+		const alt = nachKey.get(key) ?? (nl ? nachLink.get(nl) : undefined);
+		if (alt) {
+			// Vorhanden: nur Felder uebernehmen, die in der Liste stehen und sich unterscheiden
+			const felder: Partial<Gewinnspiel> = {};
+			if (link && normLink(link) !== normLink(alt.link)) felder.link = link;
+			const frist = datum(o.einsendeschluss);
+			if (frist && frist !== alt.einsendeschluss) felder.einsendeschluss = frist;
+			const notiz = text(o.notiz);
+			if (notiz && notiz !== alt.notiz) felder.notiz = notiz;
+			if ('werbung_pflicht' in o) {
+				const w = o.werbung_pflicht === true || o.werbung_pflicht === 'ja';
+				if (w !== alt.werbung_pflicht) felder.werbung_pflicht = w;
+			}
+			if ('art' in o) {
+				const a = enumWert<Art>(o.art, ART_LABEL, alt.art);
+				if (a !== alt.art) felder.art = a;
+			}
+			const q = text(o.quelle);
+			if (q && q !== alt.quelle) felder.quelle = q;
+			if (Object.keys(felder).length) ergebnis.aktualisieren.push({ id: alt.id, titel, felder });
+			else ergebnis.doppelt.push({ titel, grund: 'schon vorhanden' });
+			links.add(nl);
+			keys.add(key);
 			return;
 		}
 		if (nl) links.add(nl);

@@ -28,12 +28,14 @@
 		ergebnis = roh.trim() ? importAuswerten(roh, store.liste) : null;
 	}
 
+	let anzahl = $derived((ergebnis?.neu.length ?? 0) + (ergebnis?.aktualisieren.length ?? 0));
+
 	async function importieren() {
-		if (!ergebnis?.neu.length) return;
+		if (!ergebnis || !anzahl) return;
 		laeuft = true;
-		const ok = await store.importieren(ergebnis.neu);
+		const ok = (await store.importieren(ergebnis.neu)) && (await store.aktualisierenMehrere(ergebnis.aktualisieren));
 		laeuft = false;
-		if (ok) fertig = ergebnis.neu.length;
+		if (ok) fertig = anzahl;
 	}
 </script>
 
@@ -46,9 +48,9 @@
 
 		<div class="koerper">
 			{#if fertig !== null}
-				<p class="erfolg">✓ {fertig} {fertig === 1 ? 'Gewinnspiel' : 'Gewinnspiele'} importiert.</p>
+				<p class="erfolg">✓ {fertig} {fertig === 1 ? 'Gewinnspiel' : 'Gewinnspiele'} übernommen.</p>
 			{:else}
-				<p class="hilfe">Liste aus dem Chat kopieren und hier einfügen. Doppelte werden übersprungen.</p>
+				<p class="hilfe">Liste aus dem Chat kopieren und hier einfügen. Doppelte werden übersprungen, geänderte Links und Fristen übernommen.</p>
 
 				<button class="btn" onclick={einfuegen}>Aus Zwischenablage einfügen</button>
 
@@ -60,11 +62,23 @@
 				{#if ergebnis}
 					<div class="zusammenfassung">
 						<span class="z neu">{ergebnis.neu.length} neu</span>
+						{#if ergebnis.aktualisieren.length}<span class="z neu">{ergebnis.aktualisieren.length} aktualisieren</span>{/if}
 						{#if ergebnis.doppelt.length}<span class="z">{ergebnis.doppelt.length} doppelt</span>{/if}
 						{#if ergebnis.fehler.length}<span class="z fehlerhaft">{ergebnis.fehler.length} Fehler</span>{/if}
 					</div>
 
 					{#each ergebnis.fehler as f}<p class="fehler">{f}</p>{/each}
+
+					{#if ergebnis.aktualisieren.length}
+						<ul class="vorschau">
+							{#each ergebnis.aktualisieren as a}
+								<li>
+									<strong>{a.titel}</strong>
+									<span>neu: {Object.keys(a.felder).map((k) => (k === 'einsendeschluss' ? 'Frist' : k === 'werbung_pflicht' ? 'Werbeeinwilligung' : k[0].toUpperCase() + k.slice(1))).join(', ')}</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 
 					{#if ergebnis.neu.length}
 						<ul class="vorschau">
@@ -90,8 +104,8 @@
 			{#if fertig !== null}
 				<button class="btn primaer" onclick={() => dialog.close()}>Fertig</button>
 			{:else}
-				<button class="btn primaer" onclick={importieren} disabled={!ergebnis?.neu.length || laeuft}>
-					{laeuft ? 'Importiert …' : ergebnis?.neu.length ? `${ergebnis.neu.length} importieren` : 'Importieren'}
+				<button class="btn primaer" onclick={importieren} disabled={!anzahl || laeuft}>
+					{laeuft ? 'Übernimmt …' : anzahl ? `${anzahl} übernehmen` : 'Importieren'}
 				</button>
 			{/if}
 		</div>

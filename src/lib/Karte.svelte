@@ -41,8 +41,19 @@
 		}
 	}
 
+	let hinweis = $state(false);
+
+	/** Alias kopieren und Gewinnspiel oeffnen, beides mit einem Tipp */
 	function teilnehmen() {
-		if (g.link) window.open(g.link, '_blank', 'noopener');
+		if (!g.link) return;
+		if (g.alias) {
+			// Kopieren starten, solange die App noch den Fokus hat
+			navigator.clipboard?.writeText(g.alias).catch(() => {});
+			hinweis = true;
+			setTimeout(() => (hinweis = false), 2500);
+		}
+		store.geoeffnet = g.id;
+		window.open(g.link, '_blank', 'noopener');
 	}
 
 	function erledigt() {
@@ -88,11 +99,11 @@
 	{#if status === 'neu' || status === 'teilgenommen'}
 		<div class="aktionen">
 			{#if g.link}
-				<button class="btn klein" onclick={teilnehmen}>Öffnen ↗</button>
+				<button class="btn klein" onclick={teilnehmen}>{hinweis ? '✓ Alias kopiert' : 'Teilnehmen ↗'}</button>
 			{/if}
 			{#if status === 'neu' || faellig}
 				<button class="btn klein primaer" onclick={erledigt}>
-					{g.rhythmus === 'einmalig' ? 'Teilgenommen' : 'Heute erledigt'}
+					{g.rhythmus === 'einmalig' ? 'Erledigt' : 'Heute erledigt'}
 				</button>
 			{/if}
 			{#if status === 'teilgenommen'}

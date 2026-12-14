@@ -8,6 +8,8 @@ export const demoModus = !supabaseConfigured;
 class GewinnspielStore {
 	liste = $state<Gewinnspiel[]>([]);
 	laedt = $state(false);
+	/** Zuletzt ueber "Teilnehmen" geoeffnetes Gewinnspiel, fuer die Rueckfrage beim Zurueckkommen */
+	geoeffnet = $state<string | null>(null);
 	fehler = $state<string | null>(null);
 
 	async laden() {
@@ -84,6 +86,14 @@ class GewinnspielStore {
 			return false;
 		}
 		this.liste = [...(data as Gewinnspiel[]), ...this.liste];
+		return true;
+	}
+
+	async aktualisierenMehrere(liste: { id: string; felder: Partial<Gewinnspiel> }[]): Promise<boolean> {
+		for (const { id, felder } of liste) {
+			const ok = await this.aendern(id, felder);
+			if (ok === false) return false;
+		}
 		return true;
 	}
 

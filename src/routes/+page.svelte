@@ -6,7 +6,7 @@
 	import Editor from '#lib/Editor.svelte';
 	import Import from '#lib/Import.svelte';
 	import type { Art, Gewinnspiel, Kategorie } from '#lib/model.ts';
-	import { ART_LABEL, KATEGORIE_LABEL, effektiverStatus, formatEuro, heuteFaellig, tageBis } from '#lib/model.ts';
+	import { ART_LABEL, KATEGORIE_LABEL, effektiverStatus, formatEuro, heute, heuteFaellig, tageBis } from '#lib/model.ts';
 
 	type Ansicht = 'offen' | 'faellig' | 'teilgenommen' | 'gewonnen' | 'archiv' | 'alle';
 	type Frist = 'alle' | 'heute' | 'woche' | 'monat';
@@ -37,7 +37,25 @@
 			/* egal */
 		}
 		store.laden();
+
+		// Nach dem Zurueckkommen vom Gewinnspiel nachfragen, ob teilgenommen wurde
+		const sichtbar = () => {
+			if (document.visibilityState === 'visible' && store.geoeffnet) rueckfrage = store.geoeffnet;
+		};
+		document.addEventListener('visibilitychange', sichtbar);
+		return () => document.removeEventListener('visibilitychange', sichtbar);
 	});
+
+	let rueckfrage = $state<string | null>(null);
+	let rueckfrageEintrag = $derived(store.liste.find((g) => g.id === rueckfrage) ?? null);
+
+	function rueckfrageAntwort(teilgenommen: boolean) {
+		if (teilgenommen && rueckfrage) {
+			store.aendern(rueckfrage, { status: 'teilgenommen', zuletzt_teilgenommen: heute() });
+		}
+		rueckfrage = null;
+		store.geoeffnet = null;
+	}
 
 	$effect(() => {
 		const { suche, ...rest } = f;
@@ -270,6 +288,16 @@
 		<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M11 5h2v14h-2zM5 11h14v2H5z"/></svg>
 	</button>
 
+	{#if rueckfrageEintrag}
+		<div class="rueckfrage" role="dialog" aria-label="Teilnahme bestätigen">
+			<p>Teilgenommen bei <strong>{rueckfrageEintrag.titel}</strong>?</p>
+			<div class="rf-knoepfe">
+				<button class="btn" onclick={() => rueckfrageAntwort(false)}>Noch nicht</button>
+				<button class="btn primaer" onclick={() => rueckfrageAntwort(true)}>Ja, erledigt</button>
+			</div>
+		</div>
+	{/if}
+
 	{#if importOffen}
 		<Import onClose={() => (importOffen = false)} />
 	{/if}
@@ -449,6 +477,32 @@
 		color: var(--danger);
 		padding: 8px 12px;
 		border-radius: 10px;
+	}
+	.rueckfrage {
+		position: fixed;
+		left: 12px;
+		right: 12px;
+		bottom: calc(12px + env(safe-area-inset-bottom));
+		max-width: 616px;
+		margin: 0 auto;
+		z-index: 20;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 16px;
+		padding: 14px;
+		box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
+		display: grid;
+		gap: 12px;
+	}
+	.rueckfrage p {
+		margin: 0;
+	}
+	.rf-knoepfe {
+		display: flex;
+		gap: 8px;
+	}
+	.rf-knoepfe .btn {
+		flex: 1;
 	}
 	.fab {
 		position: fixed;
