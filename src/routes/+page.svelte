@@ -5,7 +5,7 @@
 	import Karte from '#lib/Karte.svelte';
 	import Editor from '#lib/Editor.svelte';
 	import Import from '#lib/Import.svelte';
-	import type { Art, Gewinnspiel, Kategorie } from '#lib/model.ts';
+	import type { Art, Entwurf, Gewinnspiel, Kategorie } from '#lib/model.ts';
 	import { ART_LABEL, KATEGORIE_LABEL, effektiverStatus, formatEuro, heute, heuteFaellig, tageBis } from '#lib/model.ts';
 
 	type Ansicht = 'offen' | 'faellig' | 'teilgenommen' | 'gewonnen' | 'archiv' | 'alle';
@@ -26,7 +26,7 @@
 
 	let f = $state({ ...standard });
 	let filterOffen = $state(false);
-	let editor = $state<{ vorlage: Gewinnspiel | null } | null>(null);
+	let editor = $state<{ vorlage: Gewinnspiel | null; startwerte?: Partial<Entwurf> } | null>(null);
 	let importOffen = $state(false);
 
 	onMount(() => {
@@ -36,7 +36,7 @@
 		} catch {
 			/* egal */
 		}
-		store.laden();
+		store.laden().then(geteiltOeffnen);
 
 		// Nach dem Zurueckkommen vom Gewinnspiel nachfragen, ob teilgenommen wurde
 		const sichtbar = () => {
@@ -45,6 +45,20 @@
 		document.addEventListener('visibilitychange', sichtbar);
 		return () => document.removeEventListener('visibilitychange', sichtbar);
 	});
+
+	/** Aufruf ueber "Teilen" aus Chrome: neuen Eintrag mit Link und Titel vorausfuellen */
+	function geteiltOeffnen() {
+		const p = new URLSearchParams(location.search);
+		const text = p.get('text') ?? '';
+		const link = p.get('link') || text.match(/https?:\/\/\S+/)?.[0] || '';
+		if (!link) return;
+		let titel = (p.get('titel') ?? '').trim();
+		// Chrome schickt oft "Seitentitel https://..." im Textfeld
+		if (!titel) titel = text.replace(link, '').trim();
+		history.replaceState(null, '', location.pathname);
+		const vorhanden = store.liste.find((g) => g.link === link);
+		editor = vorhanden ? { vorlage: vorhanden } : { vorlage: null, startwerte: { link, titel } };
+	}
 
 	let rueckfrage = $state<string | null>(null);
 	let rueckfrageEintrag = $derived(store.liste.find((g) => g.id === rueckfrage) ?? null);
@@ -303,7 +317,7 @@
 	{/if}
 
 	{#if editor}
-		<Editor vorlage={editor.vorlage} onClose={() => (editor = null)} />
+		<Editor vorlage={editor.vorlage} startwerte={editor.startwerte} onClose={() => (editor = null)} />
 	{/if}
 </div>
 

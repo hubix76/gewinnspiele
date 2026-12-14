@@ -5,7 +5,11 @@
 	import { store } from './store.svelte.ts';
 	import { untrack } from 'svelte';
 
-	let { vorlage, onClose }: { vorlage: Gewinnspiel | null; onClose: () => void } = $props();
+	let {
+		vorlage,
+		startwerte = {},
+		onClose
+	}: { vorlage: Gewinnspiel | null; startwerte?: Partial<Entwurf>; onClose: () => void } = $props();
 
 	function leer(): Entwurf {
 		return {
@@ -29,7 +33,7 @@
 
 	// Kopie der Vorlage, damit Abbrechen nichts veraendert
 	const start = untrack(() => vorlage);
-	let e = $state<Entwurf>(start ? { ...start } : leer());
+	let e = $state<Entwurf>(start ? { ...start } : { ...leer(), ...untrack(() => startwerte) });
 	let aliasManuell = $state(Boolean(start?.alias));
 	let speichert = $state(false);
 	let dialog: HTMLDialogElement;
