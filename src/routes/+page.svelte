@@ -4,6 +4,7 @@
 	import { supabase } from '#lib/supabase.ts';
 	import Karte from '#lib/Karte.svelte';
 	import Editor from '#lib/Editor.svelte';
+	import Import from '#lib/Import.svelte';
 	import type { Art, Gewinnspiel, Kategorie } from '#lib/model.ts';
 	import { ART_LABEL, KATEGORIE_LABEL, effektiverStatus, formatEuro, heuteFaellig, tageBis } from '#lib/model.ts';
 
@@ -26,6 +27,7 @@
 	let f = $state({ ...standard });
 	let filterOffen = $state(false);
 	let editor = $state<{ vorlage: Gewinnspiel | null } | null>(null);
+	let importOffen = $state(false);
 
 	onMount(() => {
 		try {
@@ -147,7 +149,10 @@
 	<header class="top">
 		<div class="titelzeile">
 			<h1>Gewinnspiele</h1>
-			<button class="btn klein" onclick={abmelden}>Abmelden</button>
+			<div class="kopfknoepfe">
+				<button class="btn klein" onclick={() => (importOffen = true)}>Import</button>
+				<button class="btn klein" onclick={abmelden}>Abmelden</button>
+			</div>
 		</div>
 
 		<div class="stats">
@@ -265,6 +270,10 @@
 		<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M11 5h2v14h-2zM5 11h14v2H5z"/></svg>
 	</button>
 
+	{#if importOffen}
+		<Import onClose={() => (importOffen = false)} />
+	{/if}
+
 	{#if editor}
 		<Editor vorlage={editor.vorlage} onClose={() => (editor = null)} />
 	{/if}
@@ -292,6 +301,10 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+	}
+	.kopfknoepfe {
+		display: flex;
+		gap: 6px;
 	}
 	h1 {
 		margin: 0;

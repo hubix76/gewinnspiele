@@ -61,6 +61,32 @@ class GewinnspielStore {
 		return this.speichern({ ...alt, ...felder });
 	}
 
+	/** Mehrere Eintraege auf einmal anlegen (Import) */
+	async importieren(eintraege: Entwurf[]): Promise<boolean> {
+		this.fehler = null;
+		if (!eintraege.length) return true;
+		const sauber = eintraege.map((e) => {
+			const { id, ...rest } = bereinigen(e);
+			return rest;
+		});
+		if (demoModus) {
+			const jetzt = new Date().toISOString();
+			this.liste = [
+				...sauber.map((e) => ({ ...e, id: crypto.randomUUID(), erstellt_am: jetzt }) as Gewinnspiel),
+				...this.liste
+			];
+			schreibeDemo(this.liste);
+			return true;
+		}
+		const { data, error } = await supabase.from('gewinnspiele').insert(sauber).select();
+		if (error) {
+			this.fehler = error.message;
+			return false;
+		}
+		this.liste = [...(data as Gewinnspiel[]), ...this.liste];
+		return true;
+	}
+
 	async loeschen(id: string) {
 		if (demoModus) {
 			this.liste = this.liste.filter((g) => g.id !== id);
