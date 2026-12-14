@@ -52,3 +52,6 @@ create policy "eigene loeschen"  on public.gewinnspiele for delete using (auth.u
 
 -- Neuere Supabase-Projekte vergeben keine Tabellenrechte mehr automatisch
 grant select, insert, update, delete on public.gewinnspiele to authenticated;
+
+-- Fuer den automatischen Import per GitHub Action (Secret Key = Rolle service_role)
+grant select, insert, update on public.gewinnspiele to service_role;

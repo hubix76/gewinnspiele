@@ -1,4 +1,8 @@
-const DOMAIN = (import.meta.env.VITE_ALIAS_DOMAIN as string | undefined) || 'geschmuckelt.de';
+// import.meta.env gibt es nur im Vite-Build, nicht im Node-Importskript
+const DOMAIN =
+	((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_ALIAS_DOMAIN as string | undefined) ||
+	(globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.ALIAS_DOMAIN ||
+	'geschmuckelt.de';
 
 /** Macht aus "Dr. Oetker GmbH & Co. KG" -> "droetker" */
 export function slug(text: string): string {

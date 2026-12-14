@@ -1,0 +1,44 @@
+name: Gewinnspiele importieren
+
+on:
+  push:
+    branches: [main]
+    paths: ['imports/**.json']
+  workflow_dispatch:
+    inputs:
+      datei:
+        description: 'Pfad der Import-Datei, z. B. imports/2026-12-21.json'
+        required: true
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Geänderte Import-Dateien ermitteln
+        id: dateien
+        run: |
+          if [ -n "${{ github.event.inputs.datei }}" ]; then
+            echo "liste=${{ github.event.inputs.datei }}" >> "$GITHUB_OUTPUT"
+          else
+            liste=$(git diff-tree --no-commit-id --name-only --diff-filter=AM -r ${{ github.sha }} -- 'imports/*.json' | tr '\n' ' ')
+            echo "liste=$liste" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: In Supabase eintragen
+        if: steps.dateien.outputs.liste != ''
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          IMPORT_USER_ID: ${{ secrets.IMPORT_USER_ID }}
+        run: node --experimental-strip-types scripts/import.ts ${{ steps.dateien.outputs.liste }}

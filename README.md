@@ -73,3 +73,23 @@ src/routes/+page.svelte  Liste, Statistik, Filter
 - Cloudflare Worker: Link einfügen, Titel und Frist automatisch auslesen
 - Tägliche Erinnerung an fällige Gewinnspiele
 - Statistik: Spam pro Alias, Gewinnquote pro Kategorie
+
+## Automatischer Import (Wochensuche)
+
+Die geplante Wochensuche legt ihre Liste als `imports/JJJJ-MM-TT.json` ins Repo. Die GitHub Action `Gewinnspiele importieren` traegt sie dann in Supabase ein (Duplikate werden uebersprungen, geaenderte Links/Fristen aktualisiert).
+
+Einmalig einrichten, GitHub > Repo > Settings > Secrets and variables > Actions > New repository secret:
+
+| Name | Wert |
+|---|---|
+| `SUPABASE_URL` | Project URL |
+| `SUPABASE_SECRET_KEY` | Secret key (`sb_secret_...`) aus Supabase |
+| `IMPORT_USER_ID` | User UID aus Supabase > Authentication > Users |
+
+In Supabase einmal ausfuehren:
+
+```sql
+grant select, insert, update on public.gewinnspiele to service_role;
+```
+
+Hinweis: Geloeschte Eintraege koennen bei einem spaeteren Import wiederkommen. Besser auf "Ignoriert" setzen.
