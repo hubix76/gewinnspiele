@@ -23,7 +23,7 @@ sw.addEventListener('push', (event) => {
 		sw.registration.showNotification(daten.titel ?? 'Gewinnspiele', {
 			body: daten.text ?? '',
 			icon: '/icon-192.png',
-			badge: '/icon-192.png',
+			badge: '/badge-96.png',
 			tag: 'gewinnspiel-erinnerung',
 			data: { url: daten.url ?? '/' }
 		})
