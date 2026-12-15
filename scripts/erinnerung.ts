@@ -25,6 +25,7 @@ const db = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSess
 
 const { data: abos, error } = await db.from('push_abos').select('*');
 if (error) log('Hinweis: Push-Abos nicht lesbar: ' + error.message);
+log(`Push: ${abos?.length ?? 0} Gerät(e) angemeldet, Schlüssel ${VAPID_PRIVATE_KEY ? 'vorhanden' : 'FEHLT (Secret VAPID_PRIVATE_KEY)'}.`);
 
 type Abo = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
 const nachUser = new Map<string, Abo[]>();
