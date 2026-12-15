@@ -9,6 +9,7 @@
 		formatDatum,
 		formatEuro,
 		GEWINN_SCHRITTE,
+		ziehungLaeuft,
 		gewinnAntwortOffen,
 		heute,
 		heuteFaellig,
@@ -172,7 +173,9 @@
 	{/if}
 
 	<div class="tags">
-		{#if status !== 'gewonnen'}<span class="tag frist {fristKlasse}">{fristText}</span>{/if}
+		{#if ziehungLaeuft(g)}
+			<span class="tag ziehung">🎲 Ziehung läuft</span>
+		{:else if status !== 'gewonnen'}<span class="tag frist {fristKlasse}">{fristText}</span>{/if}
 		{#if bestaetigungOffen}<span class="tag frist dringend">📩 Teilnahme bestätigen!</span>{/if}
 		{#if antwortTage !== null}
 			<span class="tag frist dringend">
@@ -351,6 +354,11 @@
 	.tag.faellig {
 		background: var(--accent-soft);
 		color: var(--accent);
+		font-weight: 600;
+	}
+	.tag.ziehung {
+		background: var(--gold-soft);
+		color: var(--gold);
 		font-weight: 600;
 	}
 	.tag.gewinne {

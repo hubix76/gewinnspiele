@@ -1,5 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase.ts';
-import type { Entwurf, Gewinnspiel, MailTreffer } from './model.ts';
+import type { Entwurf, Gewinnspiel, MailTreffer, Newsletter } from './model.ts';
 import { demoDaten } from './demo.ts';
 
 /** Ohne Supabase-Zugangsdaten laeuft die App im Demo-Modus mit Beispieldaten im Browser. */
@@ -29,6 +29,26 @@ class GewinnspielStore {
 			.order('empfangen_am', { ascending: false });
 		// Tabelle fehlt noch (Postfach-Auswertung nicht eingerichtet): still ignorieren
 		if (!error) this.treffer = data as MailTreffer[];
+	}
+
+	newsletter = $state<Newsletter[]>([]);
+
+	async ladeNewsletter() {
+		if (demoModus) {
+			try {
+				this.newsletter = JSON.parse(localStorage.getItem('gewinn-demo-newsletter') ?? '[]');
+			} catch {
+				/* egal */
+			}
+			return;
+		}
+		const { data, error } = await supabase.from('newsletter').select('*').eq('status', 'aktiv');
+		if (!error) this.newsletter = data as Newsletter[];
+	}
+
+	async newsletterSetzen(id: string, status: 'abgemeldet' | 'behalten') {
+		this.newsletter = this.newsletter.filter((n) => n.id !== id);
+		if (!demoModus) await supabase.from('newsletter').update({ status }).eq('id', id);
 	}
 
 	async trefferErledigt(id: string) {

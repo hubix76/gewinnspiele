@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
-import { bewerten } from './postfach-regeln.ts';
+import { abmeldung, bewerten } from './postfach-regeln.ts';
 import { mailSenden } from './mail-senden.ts';
 
 const log = (z: string) => {
@@ -49,6 +49,52 @@ const seit = new Date(Date.now() - Number(env.TAGE || 3) * 86400000);
 const ordner = (await client.list()).map((m) => m.path).filter((p) => /^(inbox|spam|junk)$/i.test(p.split(/[./]/).pop() ?? ''));
 const neueTreffer: { betreff: string; titel: string | null; verdacht: string | null }[] = [];
 const neueBestaetigungen: { betreff: string; titel: string | null; link: string | null }[] = [];
+const absagen: string[] = [];
+let newsletterNeu = 0;
+
+/** "news.trendtours.com" -> "trendtours.com" (grob, reicht fuer Absender-Gruppierung) */
+function hauptdomain(adresse: string): string {
+	const d = (adresse.split('@')[1] ?? '').toLowerCase();
+	const teile = d.split('.');
+	const zweistufig = /^(co|com|org|net)\.[a-z]{2}$/.test(teile.slice(-2).join('.'));
+	return teile.slice(zweistufig ? -3 : -2).join('.');
+}
+
+async function newsletterMerken(
+	von: { address?: string; name?: string } | undefined,
+	header: unknown,
+	alias: string | null,
+	gewinnspielId: string | null,
+	datum: Date | undefined
+) {
+	const { link, mail } = abmeldung(header as string);
+	if (!link && !mail) return;
+	const domain = hauptdomain(von?.address ?? '');
+	if (!domain) return;
+	const { data: alt } = await db.from('newsletter').select('*').eq('user_id', userId).eq('domain', domain).maybeSingle();
+	const zeit = datum?.toISOString() ?? new Date().toISOString();
+	if (!alt) {
+		const { error: e } = await db.from('newsletter').insert({
+			user_id: userId, domain, absender: von?.address ?? null, name: von?.name ?? null, alias,
+			gewinnspiel_id: gewinnspielId, abmelde_link: link, abmelde_mail: mail, letzte_mail: zeit
+		});
+		if (!e) newsletterNeu++;
+		return;
+	}
+	// Nur neuere Mails zaehlen (die Pruefung schaut mehrere Tage zurueck)
+	if (alt.letzte_mail && new Date(alt.letzte_mail) >= new Date(zeit)) return;
+	await db
+		.from('newsletter')
+		.update({
+			anzahl: (alt.anzahl ?? 0) + 1,
+			letzte_mail: zeit,
+			abmelde_link: link ?? alt.abmelde_link,
+			abmelde_mail: mail ?? alt.abmelde_mail,
+			gewinnspiel_id: alt.gewinnspiel_id ?? gewinnspielId,
+			alias: alt.alias ?? alias
+		})
+		.eq('id', alt.id);
+}
 let geprueft = 0;
 
 for (const pfad of ordner) {
@@ -78,6 +124,20 @@ for (const pfad of ordner) {
 				liste as Gewinnspiel[],
 				aliasDomain
 			);
+			await newsletterMerken(von, mail.headers.get('list-unsubscribe'), b.alias, b.gewinnspiel?.id ?? null, mail.date);
+
+			if (b.absage && b.gewinnspiel && ['neu', 'teilgenommen'].includes(b.gewinnspiel.status)) {
+				const { error: e3 } = await db
+					.from('gewinnspiele')
+					.update({ status: 'verloren' })
+					.eq('id', b.gewinnspiel.id)
+					.eq('user_id', userId);
+				if (!e3) {
+					absagen.push(b.gewinnspiel.titel);
+					b.gewinnspiel.status = 'verloren';
+				}
+			}
+
 			if (!b.gewinn && !b.bestaetigung) continue;
 
 			const messageId = mail.messageId ?? `${pfad}:${msg.uid}`;
@@ -112,7 +172,8 @@ for (const pfad of ordner) {
 await client.logout();
 
 log(`${geprueft} Mails geprüft (${ordner.join(', ')}), ${neueTreffer.length} neue mögliche Gewinnbenachrichtigungen.`);
-log(`${neueBestaetigungen.length} neue Bestätigungs-Mails.`);
+log(`${neueBestaetigungen.length} neue Bestätigungs-Mails, ${newsletterNeu} neue Newsletter-Absender.`);
+absagen.forEach((t) => log(`- ❌ Absage erkannt, auf „Nicht gewonnen“ gesetzt: ${t}`));
 neueBestaetigungen.forEach((t) => log(`- 📩 ${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.link ? '' : ' (kein Link gefunden)'}`));
 neueTreffer.forEach((t) => log(`- ${t.verdacht ? '⚠️ ' : '🏆 '}${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`));
 

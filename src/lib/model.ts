@@ -32,6 +32,32 @@ export interface Gewinnspiel {
 
 export type Entwurf = Omit<Gewinnspiel, 'id' | 'erstellt_am'> & { id?: string };
 
+export interface Newsletter {
+	id: string;
+	domain: string;
+	absender: string | null;
+	name: string | null;
+	alias: string | null;
+	gewinnspiel_id: string | null;
+	abmelde_link: string | null;
+	abmelde_mail: string | null;
+	anzahl: number;
+	letzte_mail: string | null;
+	status: 'aktiv' | 'abgemeldet' | 'behalten';
+}
+
+/** Ist das Gewinnspiel durch, sodass sich der Newsletter abbestellen laesst? */
+export function gewinnspielVorbei(g: Gewinnspiel): boolean {
+	if (['verloren', 'ignoriert'].includes(g.status)) return true;
+	if (g.status === 'gewonnen') return g.gewinn_schritt === 'erhalten';
+	return effektiverStatus(g) === 'abgelaufen';
+}
+
+/** Teilgenommen, Frist vorbei, Ergebnis steht noch aus */
+export function ziehungLaeuft(g: Gewinnspiel): boolean {
+	return g.status === 'teilgenommen' && istAbgelaufen(g);
+}
+
 export interface MailTreffer {
 	id: string;
 	gewinnspiel_id: string | null;

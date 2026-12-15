@@ -40,6 +40,8 @@ export interface Mail {
 
 export interface Bewertung {
 	gewinn: boolean;
+	/** eindeutige Absage zu einem bekannten Gewinnspiel */
+	absage: boolean;
 	/** Bestaetigungs-Mail (Double-Opt-in), die noch angeklickt werden muss */
 	bestaetigung: boolean;
 	bestaetigungsLink: string | null;
@@ -64,6 +66,16 @@ const GEWINN = [
 
 // Absagen ("leider nicht gewonnen")
 const ABSAGE = [/\bnicht gewonnen\b/i, /\bleider\b[^.!?\n]{0,80}\b(?:kein|nicht)\b/i];
+// Starke Absage-Formulierungen, die einen Eintrag auf "nicht gewonnen" setzen duerfen
+const ABSAGE_STARK = [
+	/\b(?:sie|du) (?:haben|hast) (?:leider )?(?:diesmal |dieses mal )?nicht gewonnen\b/i,
+	/\bleider (?:nicht|kein(?:e|en)?) (?:unter den |zu den )?gewinner/i,
+	/\b(?:sind|bist) (?:sie|du) (?:leider )?nicht (?:unter den |bei den |einer der )?gewinner/i,
+	/\bleider (?:sind|bist|waren|warst) (?:sie|du) nicht (?:unter den |bei den )?gewinner/i,
+	/\bdiesmal (?:leider )?kein glück\b/iu,
+	/\bdie gewinner (?:wurden|sind) (?:bereits )?(?:ermittelt|ausgelost|gezogen)[^.!?\n]{0,80}\bleider\b/i
+];
+const GEWINNSPIEL_BEZUG = /gewinnspiel|verlosung|auslosung|preisausschreiben|adventskalender/i;
 
 // Typische Werbung, die das Wort "gewinnen" enthaelt
 const WERBUNG = [/\bjetzt (?:mitmachen|gewinnen|teilnehmen)\b/i, /\bgewinnchance\b/i, /\bnewsletter abbestellen\b/i];
@@ -106,5 +118,18 @@ export function bewerten(mail: Mail, liste: Gewinnspiel[], aliasDomain: string):
 		!gewinn && BESTAETIGUNG.some((r) => r.test(mail.betreff + '\n' + mail.text.slice(0, 3000))) && !SCHON_BESTAETIGT.some((r) => r.test(mail.betreff));
 	const link = bestaetigung ? bestaetigungsLink(mail.html ?? '', mail.text) : null;
 
-	return { gewinn, bestaetigung, bestaetigungsLink: link, verdacht, gewinnspiel, alias };
+	const absageStark =
+		!gewinn && !!gewinnspiel && GEWINNSPIEL_BEZUG.test(inhalt) && ABSAGE_STARK.some((r) => r.test(inhalt));
+
+	return { gewinn, absage: absageStark, bestaetigung, bestaetigungsLink: link, verdacht, gewinnspiel, alias };
+}
+
+/** List-Unsubscribe-Kopfzeile auswerten: Web-Link und/oder Abmelde-Adresse */
+export function abmeldung(header: string | undefined | null): { link: string | null; mail: string | null } {
+	if (!header) return { link: null, mail: null };
+	const teile = [...String(header).matchAll(/<([^>]+)>/g)].map((m) => m[1].trim());
+	return {
+		link: teile.find((t) => /^https?:\/\//i.test(t)) ?? null,
+		mail: teile.find((t) => /^mailto:/i.test(t)) ?? null
+	};
 }

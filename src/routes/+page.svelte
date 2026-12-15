@@ -6,6 +6,7 @@
 	import Editor from '#lib/Editor.svelte';
 	import Import from '#lib/Import.svelte';
 	import Postfach from '#lib/Postfach.svelte';
+	import Abmelden from '#lib/Abmelden.svelte';
 	import { pushAbgleichen, pushAusschalten, pushEinschalten, pushStatus } from '#lib/push.ts';
 	import type { Art, Entwurf, Gewinnspiel, Kategorie } from '#lib/model.ts';
 	import {
@@ -50,7 +51,12 @@
 		}
 		store.laden().then(geteiltOeffnen);
 		store.ladeTreffer();
-		const neuLaden = () => document.visibilityState === 'visible' && store.ladeTreffer();
+		store.ladeNewsletter();
+		const neuLaden = () => {
+			if (document.visibilityState !== 'visible') return;
+			store.ladeTreffer();
+			store.ladeNewsletter();
+		};
 		document.addEventListener('visibilitychange', neuLaden);
 		const ansicht = new URLSearchParams(location.search).get('ansicht');
 		if (ansicht && ANSICHTEN.some(([k]) => k === ansicht)) {
@@ -373,6 +379,7 @@
 			<p class="fehler" role="alert">{store.fehler}</p>
 		{/if}
 
+		<Abmelden />
 		<Postfach onEdit={(x) => (editor = { vorlage: x })} onNeu={(startwerte) => (editor = { vorlage: null, startwerte })} />
 
 		{#if store.laedt && !store.liste.length}

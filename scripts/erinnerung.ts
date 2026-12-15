@@ -44,6 +44,14 @@ for (const [userId, geraete] of nachUser) {
 		continue;
 	}
 	const liste = data as Gewinnspiel[];
+
+	// Aufraeumen: 6 Wochen nach Fristende ohne Gewinnnachricht gilt ein Gewinnspiel als nicht gewonnen
+	const verfallen = liste.filter((g) => g.status === 'teilgenommen' && (tageBis(g.einsendeschluss) ?? 0) < -42);
+	for (const g of verfallen) {
+		const { error: e4 } = await db.from('gewinnspiele').update({ status: 'verloren' }).eq('id', g.id);
+		if (!e4) g.status = 'verloren';
+	}
+	if (verfallen.length) log(`${verfallen.length} Gewinnspiel(e) nach 6 Wochen ohne Nachricht auf „Nicht gewonnen“ gesetzt.`);
 	const faellig = liste.filter(heuteFaellig);
 	const endenBald = liste.filter((g) => {
 		if (g.status !== 'neu' || istAbgelaufen(g)) return false;

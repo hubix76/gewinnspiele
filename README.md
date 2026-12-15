@@ -118,3 +118,9 @@ Einmalig einrichten:
 ## Erinnerungen per E-Mail
 
 Zusätzlich oder statt Push: Secret `ERINNERUNG_EMAIL` mit der Empfängeradresse anlegen. Verschickt wird über `gewinn@geschmuckelt.de` (goneo SMTP, nutzt `IMAP_PASSWORT`). Gilt für die tägliche Erinnerung und für neue Treffer aus dem Postfach.
+
+## Aufräumen und Newsletter
+
+- Absagen ("leider nicht gewonnen") aus dem Postfach setzen das passende Gewinnspiel auf "Nicht gewonnen".
+- 6 Wochen nach Fristende ohne Gewinnnachricht setzt die tägliche Erinnerung "Teilgenommen" auf "Nicht gewonnen".
+- Newsletter-Absender mit Abmeldelink (List-Unsubscribe) werden gesammelt. Ist das zugehörige Gewinnspiel vorbei, schlägt die App das Abbestellen vor. Einrichtung: `supabase/005-newsletter.sql`.
