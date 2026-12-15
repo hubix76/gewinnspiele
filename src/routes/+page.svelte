@@ -5,6 +5,7 @@
 	import Karte from '#lib/Karte.svelte';
 	import Editor from '#lib/Editor.svelte';
 	import Import from '#lib/Import.svelte';
+	import Postfach from '#lib/Postfach.svelte';
 	import { pushAusschalten, pushEinschalten, pushStatus } from '#lib/push.ts';
 	import type { Art, Entwurf, Gewinnspiel, Kategorie } from '#lib/model.ts';
 	import {
@@ -48,6 +49,9 @@
 			/* egal */
 		}
 		store.laden().then(geteiltOeffnen);
+		store.ladeTreffer();
+		const neuLaden = () => document.visibilityState === 'visible' && store.ladeTreffer();
+		document.addEventListener('visibilitychange', neuLaden);
 		const ansicht = new URLSearchParams(location.search).get('ansicht');
 		if (ansicht && ANSICHTEN.some(([k]) => k === ansicht)) {
 			f.ansicht = ansicht as Ansicht;
@@ -60,7 +64,10 @@
 			if (document.visibilityState === 'visible' && store.geoeffnet) rueckfrage = store.geoeffnet;
 		};
 		document.addEventListener('visibilitychange', sichtbar);
-		return () => document.removeEventListener('visibilitychange', sichtbar);
+		return () => {
+			document.removeEventListener('visibilitychange', sichtbar);
+			document.removeEventListener('visibilitychange', neuLaden);
+		};
 	});
 
 	/** Aufruf ueber "Teilen" aus Chrome: neuen Eintrag mit Link und Titel vorausfuellen */
@@ -361,6 +368,8 @@
 		{#if store.fehler}
 			<p class="fehler" role="alert">{store.fehler}</p>
 		{/if}
+
+		<Postfach onEdit={(x) => (editor = { vorlage: x })} onNeu={(startwerte) => (editor = { vorlage: null, startwerte })} />
 
 		{#if store.laedt && !store.liste.length}
 			<p class="leer">Lädt …</p>

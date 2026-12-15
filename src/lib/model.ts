@@ -32,6 +32,18 @@ export interface Gewinnspiel {
 
 export type Entwurf = Omit<Gewinnspiel, 'id' | 'erstellt_am'> & { id?: string };
 
+export interface MailTreffer {
+	id: string;
+	gewinnspiel_id: string | null;
+	empfaenger: string | null;
+	absender: string | null;
+	betreff: string | null;
+	auszug: string | null;
+	empfangen_am: string | null;
+	verdacht: string | null;
+	erledigt: boolean;
+}
+
 export const STATUS_LABEL: Record<Status, string> = {
 	neu: 'Neu',
 	teilgenommen: 'Teilgenommen',

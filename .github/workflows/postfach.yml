@@ -1,0 +1,33 @@
+name: Postfach prüfen
+
+on:
+  schedule:
+    # alle 3 Stunden zwischen ca. 7 und 22 Uhr
+    - cron: '41 6-21/3 * * *'
+  workflow_dispatch:
+    inputs:
+      tage:
+        description: 'Wie viele Tage zurück prüfen'
+        default: '14'
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Europe/Berlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Postfach auswerten
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          IMPORT_USER_ID: ${{ secrets.IMPORT_USER_ID }}
+          IMAP_PASSWORT: ${{ secrets.IMAP_PASSWORT }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          TAGE: ${{ github.event.inputs.tage || '3' }}
+        run: node --experimental-strip-types scripts/postfach.ts

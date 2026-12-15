@@ -104,3 +104,13 @@ Einmalig einrichten:
 2. GitHub > Actions > "Push-Schlüssel erzeugen (einmalig)" > Run workflow. Den privaten Schlüssel aus der Zusammenfassung des Laufs als Secret `VAPID_PRIVATE_KEY` anlegen. Dazu die Secrets `SUPABASE_URL` und `SUPABASE_SECRET_KEY`.
 3. In der App auf die Glocke tippen und Benachrichtigungen erlauben.
 4. Test: GitHub > Actions > Tägliche Erinnerung > Run workflow.
+
+## Postfach-Auswertung
+
+Die GitHub Action `Postfach prüfen` liest alle 3 Stunden per IMAP das Postfach `gewinn@geschmuckelt.de` (Posteingang und Spam) und meldet mögliche Gewinnbenachrichtigungen in der App. Verdächtige Mails (Gebühren, Kontodaten, falscher Alias) werden rot markiert. Nichts wird automatisch als gewonnen gesetzt.
+
+Einmalig einrichten:
+
+1. In Supabase `supabase/003-postfach.sql` ausführen.
+2. GitHub Secrets: `IMAP_PASSWORT` (Passwort des Postfachs gewinn@), dazu `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `IMPORT_USER_ID`.
+3. Test: Actions > Postfach prüfen > Run workflow (prüft standardmäßig 14 Tage zurück).

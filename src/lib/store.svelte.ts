@@ -1,5 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase.ts';
-import type { Entwurf, Gewinnspiel } from './model.ts';
+import type { Entwurf, Gewinnspiel, MailTreffer } from './model.ts';
 import { demoDaten } from './demo.ts';
 
 /** Ohne Supabase-Zugangsdaten laeuft die App im Demo-Modus mit Beispieldaten im Browser. */
@@ -10,6 +10,31 @@ class GewinnspielStore {
 	laedt = $state(false);
 	/** Zuletzt ueber "Teilnehmen" geoeffnetes Gewinnspiel, fuer die Rueckfrage beim Zurueckkommen */
 	geoeffnet = $state<string | null>(null);
+	/** Moegliche Gewinnbenachrichtigungen aus dem Postfach, noch nicht bearbeitet */
+	treffer = $state<MailTreffer[]>([]);
+
+	async ladeTreffer() {
+		if (demoModus) {
+			try {
+				this.treffer = JSON.parse(localStorage.getItem('gewinn-demo-treffer') ?? '[]');
+			} catch {
+				/* egal */
+			}
+			return;
+		}
+		const { data, error } = await supabase
+			.from('mail_treffer')
+			.select('*')
+			.eq('erledigt', false)
+			.order('empfangen_am', { ascending: false });
+		// Tabelle fehlt noch (Postfach-Auswertung nicht eingerichtet): still ignorieren
+		if (!error) this.treffer = data as MailTreffer[];
+	}
+
+	async trefferErledigt(id: string) {
+		this.treffer = this.treffer.filter((t) => t.id !== id);
+		if (!demoModus) await supabase.from('mail_treffer').update({ erledigt: true }).eq('id', id);
+	}
 	fehler = $state<string | null>(null);
 
 	async laden() {

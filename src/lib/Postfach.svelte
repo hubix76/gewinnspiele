@@ -1,0 +1,116 @@
+<script lang="ts">
+	import type { Entwurf, Gewinnspiel, MailTreffer } from './model.ts';
+	import { formatDatum } from './model.ts';
+	import { store } from './store.svelte.ts';
+
+	let {
+		onEdit,
+		onNeu
+	}: { onEdit: (g: Gewinnspiel) => void; onNeu: (startwerte: Partial<Entwurf>) => void } = $props();
+
+	const passend = (t: MailTreffer) => store.liste.find((g) => g.id === t.gewinnspiel_id) ?? null;
+
+	async function gewonnen(t: MailTreffer) {
+		const g = passend(t);
+		await store.trefferErledigt(t.id);
+		if (g) {
+			await store.aendern(g.id, { status: 'gewonnen', gewinn_schritt: 'benachrichtigt' });
+			const neu = store.liste.find((x) => x.id === g.id);
+			if (neu) onEdit(neu);
+		} else {
+			onNeu({
+				titel: t.betreff ?? 'Gewinn',
+				veranstalter: t.absender?.split('@')[1] ?? '',
+				alias: t.empfaenger,
+				status: 'gewonnen',
+				gewinn_schritt: 'benachrichtigt'
+			});
+		}
+	}
+</script>
+
+{#if store.treffer.length}
+	<section class="postfach" aria-label="Postfach">
+		{#each store.treffer as t (t.id)}
+			{@const g = passend(t)}
+			<article class:verdacht={t.verdacht}>
+				<p class="kopf">
+					{t.verdacht ? '⚠️ Vorsicht, möglicher Fake-Gewinn' : '🏆 Mögliche Gewinnbenachrichtigung'}
+				</p>
+				<h3>{t.betreff}</h3>
+				<p class="meta">
+					von {t.absender}{#if t.empfangen_am}{" · "}{formatDatum(t.empfangen_am.slice(0, 10))}{/if}
+					{#if t.empfaenger}<br />an {t.empfaenger}{/if}
+				</p>
+				{#if g}<p class="passt">Passt zu: <strong>{g.titel}</strong></p>{/if}
+				{#if t.verdacht}<p class="warnung">{t.verdacht}. Keine Daten oder Zahlungen schicken, bevor du den Absender geprüft hast.</p>{/if}
+				{#if t.auszug}<p class="auszug">{t.auszug}</p>{/if}
+				<div class="knoepfe">
+					<button class="btn klein" onclick={() => store.trefferErledigt(t.id)}>Kein Gewinn</button>
+					<button class="btn klein primaer" onclick={() => gewonnen(t)}>Gewonnen!</button>
+				</div>
+			</article>
+		{/each}
+	</section>
+{/if}
+
+<style>
+	.postfach {
+		display: grid;
+		gap: 10px;
+		margin-bottom: 14px;
+	}
+	article {
+		border: 2px solid var(--gold);
+		background: var(--gold-soft);
+		border-radius: var(--radius);
+		padding: 12px 14px;
+		display: grid;
+		gap: 6px;
+	}
+	article.verdacht {
+		border-color: var(--danger);
+		background: var(--danger-soft);
+	}
+	.kopf {
+		margin: 0;
+		font-size: 13px;
+		font-weight: 700;
+		color: var(--gold);
+	}
+	.verdacht .kopf,
+	.warnung {
+		color: var(--danger);
+	}
+	h3 {
+		margin: 0;
+		font-size: 16px;
+	}
+	.meta,
+	.passt,
+	.warnung,
+	.auszug {
+		margin: 0;
+		font-size: 13px;
+	}
+	.meta {
+		color: var(--muted);
+		word-break: break-all;
+	}
+	.auszug {
+		color: var(--muted);
+		display: -webkit-box;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.knoepfe {
+		display: flex;
+		gap: 8px;
+		margin-top: 4px;
+	}
+	.knoepfe .btn {
+		flex: 1;
+	}
+</style>

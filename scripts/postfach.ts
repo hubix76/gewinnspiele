@@ -1,0 +1,121 @@
+// Prueft das Gewinnspiel-Postfach per IMAP auf moegliche Gewinnbenachrichtigungen.
+// Laeuft als GitHub Action (siehe .github/workflows/postfach.yml).
+// Umgebung: SUPABASE_URL, SUPABASE_SECRET_KEY, IMPORT_USER_ID, IMAP_PASSWORT,
+//           optional IMAP_USER (Standard gewinn@geschmuckelt.de), IMAP_HOST (Standard imap.goneo.de),
+//           VAPID_PRIVATE_KEY (fuer Push), TAGE (wie weit zurueck, Standard 3)
+import { appendFileSync } from 'node:fs';
+import { ImapFlow } from 'imapflow';
+import { simpleParser } from 'mailparser';
+import { createClient } from '@supabase/supabase-js';
+import * as webpush from 'web-push';
+import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
+import type { Gewinnspiel } from '../src/lib/model.ts';
+import { bewerten } from './postfach-regeln.ts';
+
+const log = (z: string) => {
+	console.log(z);
+	if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, z + '\n');
+};
+
+const env = process.env;
+const imapUser = env.IMAP_USER || 'gewinn@geschmuckelt.de';
+const aliasDomain = imapUser.split('@')[1];
+if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !env.IMPORT_USER_ID || !env.IMAP_PASSWORT) {
+	log('Fehler: SUPABASE_URL, SUPABASE_SECRET_KEY, IMPORT_USER_ID oder IMAP_PASSWORT fehlt (GitHub Secrets prüfen).');
+	process.exit(1);
+}
+const userId = env.IMPORT_USER_ID;
+const db = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
+
+const { data: liste, error } = await db.from('gewinnspiele').select('*').eq('user_id', userId);
+if (error) {
+	log('Fehler beim Laden der Gewinnspiele: ' + error.message);
+	process.exit(1);
+}
+
+const client = new ImapFlow({
+	host: env.IMAP_HOST || 'imap.goneo.de',
+	port: 993,
+	secure: true,
+	auth: { user: imapUser, pass: env.IMAP_PASSWORT },
+	logger: false
+});
+await client.connect();
+
+const seit = new Date(Date.now() - Number(env.TAGE || 3) * 86400000);
+const ordner = (await client.list()).map((m) => m.path).filter((p) => /^(inbox|spam|junk)$/i.test(p.split(/[./]/).pop() ?? ''));
+const neueTreffer: { betreff: string; titel: string | null; verdacht: string | null }[] = [];
+let geprueft = 0;
+
+for (const pfad of ordner) {
+	const lock = await client.getMailboxLock(pfad);
+	try {
+		const uids = (await client.search({ since: seit }, { uid: true })) || [];
+		for await (const msg of client.fetch(uids, { source: true, envelope: true }, { uid: true })) {
+			geprueft++;
+			const mail = await simpleParser(msg.source as Buffer);
+			const adressen = (feld: unknown) =>
+				(Array.isArray(feld) ? feld : feld ? [feld] : []).flatMap((a: { value?: { address?: string }[] }) =>
+					(a.value ?? []).map((v) => (v.address ?? '').toLowerCase())
+				);
+			const empfaenger = [...adressen(mail.to), ...adressen(mail.cc), ...adressen(mail.headers.get('delivered-to') ? { value: [{ address: String(mail.headers.get('delivered-to')) }] } : null)].filter(Boolean);
+			const von = mail.from?.value?.[0];
+			const b = bewerten(
+				{
+					empfaenger,
+					absender: (von?.address ?? '').toLowerCase(),
+					absenderName: von?.name ?? '',
+					betreff: mail.subject ?? '',
+					text: mail.text ?? String(mail.html || '').replace(/<[^>]+>/g, ' ')
+				},
+				liste as Gewinnspiel[],
+				aliasDomain
+			);
+			if (!b.gewinn) continue;
+
+			const messageId = mail.messageId ?? `${pfad}:${msg.uid}`;
+			const { data: neu, error: e2 } = await db
+				.from('mail_treffer')
+				.upsert(
+					{
+						user_id: userId,
+						gewinnspiel_id: b.gewinnspiel?.id ?? null,
+						message_id: messageId,
+						empfaenger: b.alias ?? empfaenger[0] ?? null,
+						absender: von?.address ?? null,
+						betreff: mail.subject ?? null,
+						auszug: (mail.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400),
+						empfangen_am: mail.date?.toISOString() ?? null,
+						verdacht: b.verdacht
+					},
+					{ onConflict: 'user_id,message_id', ignoreDuplicates: true }
+				)
+				.select();
+			if (e2) log('Fehler beim Speichern: ' + e2.message);
+			else if (neu?.length) neueTreffer.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, verdacht: b.verdacht });
+		}
+	} finally {
+		lock.release();
+	}
+}
+await client.logout();
+
+log(`${geprueft} Mails geprüft (${ordner.join(', ')}), ${neueTreffer.length} neue mögliche Gewinnbenachrichtigungen.`);
+neueTreffer.forEach((t) => log(`- ${t.verdacht ? '⚠️ ' : '🏆 '}${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`));
+
+// Push-Nachricht, falls Erinnerungen eingerichtet sind
+if (neueTreffer.length && env.VAPID_PRIVATE_KEY) {
+	webpush.setVapidDetails('mailto:' + imapUser, VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY);
+	const echt = neueTreffer.filter((t) => !t.verdacht);
+	const nachricht = {
+		titel: echt.length ? `🏆 Mögliche${echt.length > 1 ? '' : 'r'} Gewinn${echt.length > 1 ? 'e' : ''}!` : '⚠️ Verdächtige Gewinn-Mail',
+		text: (echt[0] ?? neueTreffer[0]).titel ?? (echt[0] ?? neueTreffer[0]).betreff,
+		url: '/?ansicht=gewonnen'
+	};
+	const { data: abos } = await db.from('push_abos').select('*').eq('user_id', userId);
+	for (const a of abos ?? []) {
+		await webpush
+			.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, JSON.stringify(nachricht), { TTL: 86400 })
+			.catch((e: Error) => log('Push fehlgeschlagen: ' + e.message));
+	}
+}
