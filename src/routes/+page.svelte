@@ -90,14 +90,14 @@
 	let rueckgaengig = $state<(() => void) | null>(null);
 	let meldungTimer: ReturnType<typeof setTimeout> | undefined;
 
-	function melden(text: string, undo: (() => void) | null = null) {
+	function melden(text: string, undo: (() => void) | null = null, lang = false) {
 		meldung = text;
 		rueckgaengig = undo;
 		clearTimeout(meldungTimer);
 		meldungTimer = setTimeout(() => {
 			meldung = null;
 			rueckgaengig = null;
-		}, undo ? 5000 : 4000);
+		}, lang ? 12000 : undo ? 5000 : 4000);
 	}
 
 	function gewischt(g: Gewinnspiel, aktion: 'erledigt' | 'ignoriert') {
@@ -124,9 +124,10 @@
 			glocke = 'aus';
 			return melden('Erinnerungen ausgeschaltet.');
 		}
+		meldung = 'Erinnerungen werden eingeschaltet …';
 		const fehler = await pushEinschalten();
 		glocke = await pushStatus();
-		melden(fehler ?? 'Erinnerungen an. Du bekommst morgens eine Nachricht, wenn etwas fällig ist.');
+		melden(fehler ?? 'Erinnerungen an. Du bekommst morgens eine Nachricht, wenn etwas fällig ist.', null, Boolean(fehler));
 	}
 
 	let rueckfrage = $state<string | null>(null);
