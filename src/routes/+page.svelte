@@ -70,9 +70,30 @@
 	let glocke = $state<'an' | 'aus' | 'blockiert' | 'nicht-moeglich'>('aus');
 	let meldung = $state<string | null>(null);
 
-	function melden(text: string) {
+	let rueckgaengig = $state<(() => void) | null>(null);
+	let meldungTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function melden(text: string, undo: (() => void) | null = null) {
 		meldung = text;
-		setTimeout(() => (meldung = null), 4000);
+		rueckgaengig = undo;
+		clearTimeout(meldungTimer);
+		meldungTimer = setTimeout(() => {
+			meldung = null;
+			rueckgaengig = null;
+		}, undo ? 5000 : 4000);
+	}
+
+	function gewischt(g: Gewinnspiel, aktion: 'erledigt' | 'ignoriert') {
+		const vorher = { status: g.status, zuletzt_teilgenommen: g.zuletzt_teilgenommen };
+		store.aendern(
+			g.id,
+			aktion === 'erledigt' ? { status: 'teilgenommen', zuletzt_teilgenommen: heute() } : { status: 'ignoriert' }
+		);
+		melden(`${aktion === 'erledigt' ? 'Erledigt' : 'Ignoriert'}: ${g.titel}`, () => {
+			store.aendern(g.id, vorher);
+			meldung = null;
+			rueckgaengig = null;
+		});
 	}
 
 	async function glockeTippen() {
@@ -332,9 +353,12 @@
 				{/if}
 			</div>
 		{:else}
+			{#if f.ansicht === 'offen' || f.ansicht === 'faellig'}
+				<p class="wischtipp">Tipp: Karte nach rechts wischen = erledigt, nach links = ignorieren</p>
+			{/if}
 			<div class="liste">
 				{#each ergebnis as g (g.id)}
-					<Karte {g} onEdit={(x) => (editor = { vorlage: x })} />
+					<Karte {g} onEdit={(x) => (editor = { vorlage: x })} onWisch={gewischt} />
 				{/each}
 			</div>
 		{/if}
@@ -345,7 +369,10 @@
 	</button>
 
 	{#if meldung}
-		<div class="meldung" role="status">{meldung}</div>
+		<div class="meldung" class:mit-undo={rueckgaengig} role="status">
+			<span>{meldung}</span>
+			{#if rueckgaengig}<button class="undo" onclick={rueckgaengig}>Rückgängig</button>{/if}
+		</div>
 	{/if}
 
 	{#if rueckfrageEintrag}
@@ -413,6 +440,29 @@
 		border-radius: 12px;
 		font-size: 14px;
 		box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.meldung span {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.meldung.mit-undo {
+		top: auto;
+		bottom: calc(92px + env(safe-area-inset-bottom));
+	}
+	.undo {
+		flex: none;
+		border: 0;
+		background: transparent;
+		color: var(--accent-soft);
+		font-weight: 700;
+		font-size: 14px;
+		padding: 6px 4px;
 	}
 	.kopfknoepfe {
 		display: flex;
@@ -548,9 +598,17 @@
 		padding: 12px 16px;
 	}
 	.liste {
+		overflow-x: hidden;
+		padding: 4px 0;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
+	}
+	.wischtipp {
+		margin: 0 0 10px;
+		font-size: 12px;
+		color: var(--muted);
+		text-align: center;
 	}
 	.leer {
 		text-align: center;

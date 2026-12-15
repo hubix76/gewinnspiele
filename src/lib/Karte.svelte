@@ -14,7 +14,68 @@
 	} from './model.ts';
 	import { store } from './store.svelte.ts';
 
-	let { g, onEdit }: { g: Gewinnspiel; onEdit: (g: Gewinnspiel) => void } = $props();
+	let {
+		g,
+		onEdit,
+		onWisch
+	}: {
+		g: Gewinnspiel;
+		onEdit: (g: Gewinnspiel) => void;
+		onWisch?: (g: Gewinnspiel, aktion: 'erledigt' | 'ignoriert') => void;
+	} = $props();
+
+	// ---------- Wischen: rechts = erledigt, links = ignorieren ----------
+	let dx = $state(0);
+	let ziehen = $state(false);
+	let wegfliegen = $state<0 | 1 | -1>(0);
+	let breite = 1;
+	let start: { x: number; y: number; id: number } | null = null;
+	let richtungFest: 'h' | 'v' | null = null;
+
+	let wischbar = $derived(['neu', 'teilgenommen'].includes(effektiverStatus(g)));
+	let schwelle = $derived(Math.max(90, breite * 0.33));
+
+	function runter(e: PointerEvent) {
+		if (!wischbar || e.pointerType === 'mouse' && e.button !== 0) return;
+		if ((e.target as HTMLElement).closest('button, a, input')) return;
+		start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+		richtungFest = null;
+		breite = (e.currentTarget as HTMLElement).offsetWidth;
+	}
+
+	function bewegen(e: PointerEvent) {
+		if (!start || e.pointerId !== start.id) return;
+		const x = e.clientX - start.x;
+		const y = e.clientY - start.y;
+		if (!richtungFest) {
+			if (Math.abs(x) < 8 && Math.abs(y) < 8) return;
+			richtungFest = Math.abs(x) > Math.abs(y) * 1.2 ? 'h' : 'v';
+			if (richtungFest === 'h') {
+				(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+				ziehen = true;
+			}
+		}
+		if (richtungFest === 'h') dx = x;
+	}
+
+	function hoch() {
+		if (!start) return;
+		start = null;
+		if (!ziehen) return;
+		ziehen = false;
+		if (Math.abs(dx) >= schwelle) {
+			const rechts = dx > 0;
+			wegfliegen = rechts ? 1 : -1;
+			dx = rechts ? breite * 1.2 : -breite * 1.2;
+			setTimeout(() => {
+				onWisch?.(g, rechts ? 'erledigt' : 'ignoriert');
+				dx = 0;
+				wegfliegen = 0;
+			}, 200);
+		} else {
+			dx = 0;
+		}
+	}
 
 	let status = $derived(effektiverStatus(g));
 	let tage = $derived(tageBis(g.einsendeschluss));
@@ -61,7 +122,21 @@
 	}
 </script>
 
-<article class:inaktiv={status === 'abgelaufen' || status === 'ignoriert' || status === 'verloren'} class:gewonnen={status === 'gewonnen'}>
+<div class="wisch" class:aktiv={dx !== 0}>
+	<div class="hinter rechts" class:bereit={dx >= schwelle} style:opacity={dx > 0 ? Math.min(1, dx / schwelle) : 0}>
+		<span>✓ {g.rhythmus === 'einmalig' ? 'Erledigt' : 'Heute erledigt'}</span>
+	</div>
+	<div class="hinter links" class:bereit={-dx >= schwelle} style:opacity={dx < 0 ? Math.min(1, -dx / schwelle) : 0}>
+		<span>Ignorieren ✕</span>
+	</div>
+<article
+	style:transform={dx ? `translateX(${dx}px) rotate(${dx / 60}deg)` : undefined}
+	style:transition={ziehen ? 'none' : 'transform 0.2s ease'}
+	onpointerdown={runter}
+	onpointermove={bewegen}
+	onpointerup={hoch}
+	onpointercancel={hoch}
+	class:inaktiv={status === 'abgelaufen' || status === 'ignoriert' || status === 'verloren'} class:gewonnen={status === 'gewonnen'}>
 	<header>
 		<div class="kopf">
 			<h3>{g.titel}</h3>
@@ -112,9 +187,46 @@
 		</div>
 	{/if}
 </article>
+</div>
 
 <style>
+	.wisch {
+		position: relative;
+	}
+	.hinter {
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius);
+		display: flex;
+		align-items: center;
+		padding: 0 20px;
+		font-weight: 700;
+		font-size: 15px;
+		pointer-events: none;
+	}
+	.hinter.rechts {
+		background: var(--accent-soft);
+		color: var(--accent);
+		justify-content: flex-start;
+	}
+	.hinter.links {
+		background: var(--surface-2);
+		color: var(--muted);
+		justify-content: flex-end;
+	}
+	.hinter.bereit.rechts {
+		background: var(--accent);
+		color: var(--accent-text);
+	}
+	.hinter.bereit.links {
+		background: var(--text);
+		color: var(--bg);
+	}
 	article {
+		position: relative;
+		touch-action: pan-y;
+		user-select: none;
+		-webkit-user-select: none;
 		min-width: 0;
 		background: var(--surface);
 		border: 1px solid var(--line);
