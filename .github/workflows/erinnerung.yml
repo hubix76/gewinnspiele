@@ -1,0 +1,31 @@
+name: Tägliche Erinnerung
+
+on:
+  schedule:
+    # 6:17 UTC = 7:17 Uhr Winterzeit / 8:17 Uhr Sommerzeit. GitHub startet geplante Läufe oft etwas verspätet.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Testnachricht senden, auch wenn nichts fällig ist'
+        type: boolean
+        default: true
+
+jobs:
+  erinnern:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Europe/Berlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Erinnerung senden
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        run: node --experimental-strip-types scripts/erinnerung.ts ${{ github.event.inputs.test == 'true' && '--test' || '' }}

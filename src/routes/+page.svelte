@@ -5,6 +5,7 @@
 	import Karte from '#lib/Karte.svelte';
 	import Editor from '#lib/Editor.svelte';
 	import Import from '#lib/Import.svelte';
+	import { pushAusschalten, pushEinschalten, pushStatus } from '#lib/push.ts';
 	import type { Art, Entwurf, Gewinnspiel, Kategorie } from '#lib/model.ts';
 	import { ART_LABEL, KATEGORIE_LABEL, effektiverStatus, formatEuro, heute, heuteFaellig, tageBis } from '#lib/model.ts';
 
@@ -37,6 +38,12 @@
 			/* egal */
 		}
 		store.laden().then(geteiltOeffnen);
+		const ansicht = new URLSearchParams(location.search).get('ansicht');
+		if (ansicht && ANSICHTEN.some(([k]) => k === ansicht)) {
+			f.ansicht = ansicht as Ansicht;
+			history.replaceState(null, '', location.pathname);
+		}
+		pushStatus().then((s) => (glocke = s));
 
 		// Nach dem Zurueckkommen vom Gewinnspiel nachfragen, ob teilgenommen wurde
 		const sichtbar = () => {
@@ -58,6 +65,30 @@
 		history.replaceState(null, '', location.pathname);
 		const vorhanden = store.liste.find((g) => g.link === link);
 		editor = vorhanden ? { vorlage: vorhanden } : { vorlage: null, startwerte: { link, titel } };
+	}
+
+	let glocke = $state<'an' | 'aus' | 'blockiert' | 'nicht-moeglich'>('aus');
+	let meldung = $state<string | null>(null);
+
+	function melden(text: string) {
+		meldung = text;
+		setTimeout(() => (meldung = null), 4000);
+	}
+
+	async function glockeTippen() {
+		if (demoModus) return melden('Erinnerungen gehen erst mit verbundener Datenbank.');
+		if (glocke === 'nicht-moeglich') return melden('Dieser Browser unterstützt keine Benachrichtigungen.');
+		if (glocke === 'blockiert')
+			return melden('Benachrichtigungen sind blockiert. In den Chrome-Einstellungen für diese Seite erlauben.');
+		if (glocke === 'an') {
+			if (!confirm('Tägliche Erinnerungen auf diesem Gerät ausschalten?')) return;
+			await pushAusschalten();
+			glocke = 'aus';
+			return melden('Erinnerungen ausgeschaltet.');
+		}
+		const fehler = await pushEinschalten();
+		glocke = await pushStatus();
+		melden(fehler ?? 'Erinnerungen an. Du bekommst morgens eine Nachricht, wenn etwas fällig ist.');
 	}
 
 	let rueckfrage = $state<string | null>(null);
@@ -182,8 +213,19 @@
 		<div class="titelzeile">
 			<h1>Gewinnspiele</h1>
 			<div class="kopfknoepfe">
+				<button
+					class="btn klein glocke"
+					class:an={glocke === 'an'}
+					onclick={glockeTippen}
+					aria-label={glocke === 'an' ? 'Erinnerungen ausschalten' : 'Erinnerungen einschalten'}
+					title={glocke === 'an' ? 'Erinnerungen an' : 'Erinnerungen aus'}
+				>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>{#if glocke !== 'an'}<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 4l16 16"/>{/if}</svg>
+				</button>
 				<button class="btn klein" onclick={() => (importOffen = true)}>Import</button>
-				<button class="btn klein" onclick={abmelden}>Abmelden</button>
+				<button class="btn klein ikon" onclick={abmelden} aria-label="Abmelden" title="Abmelden">
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10 17l1.4-1.4-2.6-2.6H20v-2H8.8l2.6-2.6L10 7l-5 5 5 5zM4 5h7V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7v-2H4V5z"/></svg>
+				</button>
 			</div>
 		</div>
 
@@ -302,6 +344,10 @@
 		<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M11 5h2v14h-2zM5 11h14v2H5z"/></svg>
 	</button>
 
+	{#if meldung}
+		<div class="meldung" role="status">{meldung}</div>
+	{/if}
+
 	{#if rueckfrageEintrag}
 		<div class="rueckfrage" role="dialog" aria-label="Teilnahme bestätigen">
 			<p>Teilgenommen bei <strong>{rueckfrageEintrag.titel}</strong>?</p>
@@ -336,6 +382,7 @@
 		backdrop-filter: blur(10px);
 		padding: calc(12px + env(safe-area-inset-top)) 16px 10px;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 		border-bottom: 1px solid var(--line);
 	}
@@ -343,14 +390,46 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: 8px;
+	}
+	.glocke,
+	.ikon {
+		color: var(--muted);
+	}
+	.glocke.an {
+		color: var(--accent);
+		border-color: var(--accent);
+	}
+	.meldung {
+		position: fixed;
+		left: 50%;
+		top: calc(16px + env(safe-area-inset-top));
+		transform: translateX(-50%);
+		width: min(92vw, 420px);
+		z-index: 30;
+		background: var(--text);
+		color: var(--bg);
+		padding: 12px 14px;
+		border-radius: 12px;
+		font-size: 14px;
+		box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
 	}
 	.kopfknoepfe {
 		display: flex;
 		gap: 6px;
+		flex: none;
+	}
+	.kopfknoepfe .btn {
+		padding: 0 10px;
+		font-size: 13px;
 	}
 	h1 {
 		margin: 0;
-		font-size: 24px;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: clamp(19px, 6vw, 24px);
 		letter-spacing: -0.01em;
 	}
 	.stats {

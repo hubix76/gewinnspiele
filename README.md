@@ -93,3 +93,14 @@ grant select, insert, update on public.gewinnspiele to service_role;
 ```
 
 Hinweis: Geloeschte Eintraege koennen bei einem spaeteren Import wiederkommen. Besser auf "Ignoriert" setzen.
+
+## Erinnerungen (Push)
+
+Die GitHub Action `Tägliche Erinnerung` schickt jeden Morgen eine Push-Nachricht, wenn Gewinnspiele heute fällig sind oder heute/morgen enden.
+
+Einmalig einrichten:
+
+1. In Supabase `supabase/push.sql` ausführen.
+2. GitHub Secrets: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VAPID_PRIVATE_KEY`.
+3. In der App auf die Glocke tippen und Benachrichtigungen erlauben.
+4. Test: GitHub > Actions > Tägliche Erinnerung > Run workflow.
