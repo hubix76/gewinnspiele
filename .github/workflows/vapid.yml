@@ -1,0 +1,39 @@
+name: Push-Schlüssel erzeugen (einmalig)
+
+# Erzeugt ein neues VAPID-Schlüsselpaar fuer die Erinnerungen.
+# Der oeffentliche Schluessel wird ins Repo geschrieben, der private steht in der Zusammenfassung
+# dieses Laufs und gehoert als Secret VAPID_PRIVATE_KEY in die Repo-Einstellungen.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  schluessel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Schlüssel erzeugen und öffentlichen Teil speichern
+        id: k
+        run: |
+          node --input-type=module -e "
+          import * as w from 'web-push';
+          import { writeFileSync, appendFileSync } from 'node:fs';
+          const k = w.generateVAPIDKeys();
+          writeFileSync('src/lib/push-key.ts', '// Oeffentlicher VAPID-Schluessel (darf im Code stehen). Der private liegt nur in GitHub Secrets.\nexport const VAPID_PUBLIC_KEY =\n\t\'' + k.publicKey + '\';\n');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, '## Privater Schlüssel\n\nDiesen Wert als Repository-Secret **VAPID_PRIVATE_KEY** anlegen:\n\n\`\`\`\n' + k.privateKey + '\n\`\`\`\n\nDanach in der App die Glocke einmal aus- und wieder einschalten.\n');
+          "
+      - name: Öffentlichen Schlüssel committen
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add src/lib/push-key.ts
+          git commit -m "Neuer oeffentlicher Push-Schluessel"
+          git push

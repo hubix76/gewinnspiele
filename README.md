@@ -101,6 +101,6 @@ Die GitHub Action `Tägliche Erinnerung` schickt jeden Morgen eine Push-Nachrich
 Einmalig einrichten:
 
 1. In Supabase `supabase/push.sql` ausführen.
-2. GitHub Secrets: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VAPID_PRIVATE_KEY`.
+2. GitHub > Actions > "Push-Schlüssel erzeugen (einmalig)" > Run workflow. Den privaten Schlüssel aus der Zusammenfassung des Laufs als Secret `VAPID_PRIVATE_KEY` anlegen. Dazu die Secrets `SUPABASE_URL` und `SUPABASE_SECRET_KEY`.
 3. In der App auf die Glocke tippen und Benachrichtigungen erlauben.
 4. Test: GitHub > Actions > Tägliche Erinnerung > Run workflow.
