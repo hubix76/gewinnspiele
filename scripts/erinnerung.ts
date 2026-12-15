@@ -56,12 +56,24 @@ for (const [userId, geraete] of nachUser) {
 		return t === null || t <= 2; // ohne Frist: trotzdem erinnern, bis abgehakt
 	});
 
-	if (!faellig.length && !endenBald.length && !gewinnFristen.length && !test) {
+	const { data: offeneBest } = await db
+		.from('mail_treffer')
+		.select('betreff, gewinnspiel_id, link')
+		.eq('user_id', userId)
+		.eq('art', 'bestaetigung')
+		.eq('erledigt', false);
+	const bestaetigen = (offeneBest ?? []).map((b: { betreff: string | null; gewinnspiel_id: string | null; link: string | null }) => ({
+		titel: liste.find((g) => g.id === b.gewinnspiel_id)?.titel ?? b.betreff ?? 'Gewinnspiel',
+		link: b.link
+	}));
+
+	if (!faellig.length && !endenBald.length && !gewinnFristen.length && !bestaetigen.length && !test) {
 		log('Heute nichts zu erinnern.');
 		continue;
 	}
 
 	const teile: string[] = [];
+	if (bestaetigen.length) teile.push(`📩 ${bestaetigen.length} bestätigen`);
 	if (gewinnFristen.length) teile.push(`🏆 ${gewinnFristen.length} Gewinn${gewinnFristen.length === 1 ? '' : 'e'} bestätigen`);
 	if (faellig.length) teile.push(`${faellig.length} heute fällig`);
 	if (endenBald.length) teile.push(`${endenBald.length} ${endenBald.length === 1 ? 'endet' : 'enden'} bald`);
@@ -77,6 +89,7 @@ for (const [userId, geraete] of nachUser) {
 			nachricht.titel,
 			[
 				...gewinnFristen.map((g) => `🏆 Gewinn bestätigen: ${g.titel}`),
+				...bestaetigen.map((b) => `📩 Teilnahme bestätigen: ${b.titel}${b.link ? ' ' + b.link : ''}`),
 				...endenBald.map((g) => `⏰ Endet bald: ${g.titel}`),
 				...faellig.map((g) => `🔁 Heute fällig: ${g.titel}`),
 				...(test && !teile.length ? ['Test: E-Mail-Erinnerungen funktionieren.'] : [])

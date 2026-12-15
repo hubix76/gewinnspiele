@@ -2,16 +2,47 @@
 import type { Gewinnspiel } from '../src/lib/model.ts';
 import { slug } from '../src/lib/alias.ts';
 
+// "Bitte bestaetigen"-Mails (Teilnahme oder Newsletter per Double-Opt-in)
+const BESTAETIGUNG = [
+	/bitte\s+bestätig/iu,
+	/bestätige\s+(?:deine|ihre|jetzt)/iu,
+	/bestätigen\s+sie\s+(?:ihre|jetzt|bitte)/iu,
+	/(?:teilnahme|anmeldung|e-?mail-?adresse|registrierung)\s+(?:zu\s+)?bestätigen/iu,
+	/\b(?:confirm|verify)\s+your\s+(?:email|subscription|entry|participation)/i,
+	/double[-\s]?opt[-\s]?in/i
+];
+// Hinweis, dass es nur eine Bestaetigung ist, die schon erledigt wurde
+const SCHON_BESTAETIGT = [/vielen dank für (?:ihre|deine) bestätigung/iu, /erfolgreich bestätigt/iu, /\bwillkommen\b/i];
+
+/** Bestaetigungslink aus HTML oder Text herausfischen */
+export function bestaetigungsLink(html: string, text: string): string | null {
+	const links: { url: string; text: string }[] = [];
+	for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+		links.push({ url: m[1].replace(/&amp;/g, '&'), text: m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() });
+	}
+	for (const m of text.matchAll(/https?:\/\/[^\s<>")\]]+/g)) links.push({ url: m[0], text: '' });
+	const gut = /bestätig|bestaetig|confirm|verif|opt-?in|activate|aktivier|doi|subscribe\/confirm/iu;
+	const schlecht = /abmelden|unsubscribe|abbestell|datenschutz|impressum|privacy|mailto:/i;
+	const kandidat =
+		links.find((l) => gut.test(l.text) && !schlecht.test(l.url + l.text)) ??
+		links.find((l) => gut.test(l.url) && !schlecht.test(l.url));
+	return kandidat?.url.startsWith('http') ? kandidat.url : null;
+}
+
 export interface Mail {
 	empfaenger: string[]; // alle An/Cc-Adressen, klein geschrieben
 	absender: string; // Adresse, klein geschrieben
 	absenderName: string;
 	betreff: string;
 	text: string;
+	html?: string;
 }
 
 export interface Bewertung {
 	gewinn: boolean;
+	/** Bestaetigungs-Mail (Double-Opt-in), die noch angeklickt werden muss */
+	bestaetigung: boolean;
+	bestaetigungsLink: string | null;
 	verdacht: string | null;
 	gewinnspiel: Gewinnspiel | null;
 	alias: string | null;
@@ -71,5 +102,9 @@ export function bewerten(mail: Mail, liste: Gewinnspiel[], aliasDomain: string):
 		if (gruende.length) verdacht = gruende.slice(0, 3).join(', ');
 	}
 
-	return { gewinn, verdacht, gewinnspiel, alias };
+	const bestaetigung =
+		!gewinn && BESTAETIGUNG.some((r) => r.test(mail.betreff + '\n' + mail.text.slice(0, 3000))) && !SCHON_BESTAETIGT.some((r) => r.test(mail.betreff));
+	const link = bestaetigung ? bestaetigungsLink(mail.html ?? '', mail.text) : null;
+
+	return { gewinn, bestaetigung, bestaetigungsLink: link, verdacht, gewinnspiel, alias };
 }

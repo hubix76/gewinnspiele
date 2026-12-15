@@ -31,7 +31,26 @@
 
 {#if store.treffer.length}
 	<section class="postfach" aria-label="Postfach">
-		{#each store.treffer as t (t.id)}
+		{#each store.treffer.filter((t) => t.art === 'bestaetigung') as t (t.id)}
+			{@const g = passend(t)}
+			<article class="best">
+				<p class="kopf">📩 Teilnahme noch bestätigen</p>
+				<h3>{g?.titel ?? t.betreff}</h3>
+				<p class="meta">
+					{#if g}{t.betreff}<br />{/if}von {t.absender}{#if t.empfangen_am}{" · "}{formatDatum(t.empfangen_am.slice(0, 10))}{/if}
+				</p>
+				<p class="hinweis">Ohne Klick auf den Bestätigungslink zählt die Teilnahme meist nicht.</p>
+				<div class="knoepfe">
+					<button class="btn klein" onclick={() => store.trefferErledigt(t.id)}>Erledigt</button>
+					{#if t.link}
+						<button class="btn klein primaer" onclick={() => { window.open(t.link!, '_blank', 'noopener'); store.trefferErledigt(t.id); }}>Jetzt bestätigen ↗</button>
+					{:else}
+						<span class="ohne">Link in der Mail an {t.empfaenger} öffnen</span>
+					{/if}
+				</div>
+			</article>
+		{/each}
+		{#each store.treffer.filter((t) => t.art !== 'bestaetigung') as t (t.id)}
 			{@const g = passend(t)}
 			<article class:verdacht={t.verdacht}>
 				<p class="kopf">
@@ -67,6 +86,23 @@
 		padding: 12px 14px;
 		display: grid;
 		gap: 6px;
+	}
+	article.best {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+	.best .kopf {
+		color: var(--accent);
+	}
+	.hinweis {
+		margin: 0;
+		font-size: 13px;
+	}
+	.ohne {
+		flex: 1;
+		font-size: 13px;
+		color: var(--muted);
+		align-self: center;
 	}
 	article.verdacht {
 		border-color: var(--danger);

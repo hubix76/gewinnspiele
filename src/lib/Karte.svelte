@@ -106,6 +106,8 @@
 
 	let hinweis = $state(false);
 
+	let bestaetigungOffen = $derived(store.treffer.some((t) => t.art === 'bestaetigung' && t.gewinnspiel_id === g.id));
+
 	let schrittIndex = $derived(GEWINN_SCHRITTE.findIndex(([k]) => k === g.gewinn_schritt));
 	let antwortTage = $derived(gewinnAntwortOffen(g) ? tageBis(g.gewinn_antwort_bis ?? null) : null);
 
@@ -171,6 +173,7 @@
 
 	<div class="tags">
 		{#if status !== 'gewonnen'}<span class="tag frist {fristKlasse}">{fristText}</span>{/if}
+		{#if bestaetigungOffen}<span class="tag frist dringend">📩 Teilnahme bestätigen!</span>{/if}
 		{#if antwortTage !== null}
 			<span class="tag frist dringend">
 				{antwortTage < 0 ? 'Antwortfrist vorbei!' : antwortTage === 0 ? 'Heute antworten!' : `Antworten bis ${formatDatum(g.gewinn_antwort_bis ?? null)}`}

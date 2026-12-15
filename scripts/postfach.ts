@@ -46,6 +46,7 @@ await client.connect();
 const seit = new Date(Date.now() - Number(env.TAGE || 3) * 86400000);
 const ordner = (await client.list()).map((m) => m.path).filter((p) => /^(inbox|spam|junk)$/i.test(p.split(/[./]/).pop() ?? ''));
 const neueTreffer: { betreff: string; titel: string | null; verdacht: string | null }[] = [];
+const neueBestaetigungen: { betreff: string; titel: string | null; link: string | null }[] = [];
 let geprueft = 0;
 
 for (const pfad of ordner) {
@@ -69,12 +70,13 @@ for (const pfad of ordner) {
 					absender: (von?.address ?? '').toLowerCase(),
 					absenderName: von?.name ?? '',
 					betreff: mail.subject ?? '',
-					text: mail.text ?? String(mail.html || '').replace(/<[^>]+>/g, ' ')
+					text: mail.text ?? String(mail.html || '').replace(/<[^>]+>/g, ' '),
+					html: typeof mail.html === 'string' ? mail.html : ''
 				},
 				liste as Gewinnspiel[],
 				aliasDomain
 			);
-			if (!b.gewinn) continue;
+			if (!b.gewinn && !b.bestaetigung) continue;
 
 			const messageId = mail.messageId ?? `${pfad}:${msg.uid}`;
 			const { data: neu, error: e2 } = await db
@@ -89,12 +91,15 @@ for (const pfad of ordner) {
 						betreff: mail.subject ?? null,
 						auszug: (mail.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400),
 						empfangen_am: mail.date?.toISOString() ?? null,
-						verdacht: b.verdacht
+						verdacht: b.gewinn ? b.verdacht : null,
+						...(b.bestaetigung ? { art: 'bestaetigung', link: b.bestaetigungsLink } : {})
 					},
 					{ onConflict: 'user_id,message_id', ignoreDuplicates: true }
 				)
 				.select();
 			if (e2) log('Fehler beim Speichern: ' + e2.message);
+			else if (neu?.length && b.bestaetigung)
+				neueBestaetigungen.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, link: b.bestaetigungsLink });
 			else if (neu?.length) neueTreffer.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, verdacht: b.verdacht });
 		}
 	} finally {
@@ -104,6 +109,8 @@ for (const pfad of ordner) {
 await client.logout();
 
 log(`${geprueft} Mails geprüft (${ordner.join(', ')}), ${neueTreffer.length} neue mögliche Gewinnbenachrichtigungen.`);
+log(`${neueBestaetigungen.length} neue Bestätigungs-Mails.`);
+neueBestaetigungen.forEach((t) => log(`- 📩 ${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.link ? '' : ' (kein Link gefunden)'}`));
 neueTreffer.forEach((t) => log(`- ${t.verdacht ? '⚠️ ' : '🏆 '}${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`));
 
 // E-Mail, falls eingerichtet
@@ -113,6 +120,22 @@ if (neueTreffer.length) {
 			neueTreffer.some((t) => !t.verdacht) ? '🏆 Mögliche Gewinnbenachrichtigung' : '⚠️ Verdächtige Gewinn-Mail',
 			neueTreffer.map((t) => `${t.verdacht ? '⚠️' : '🏆'} ${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`),
 			'/?ansicht=gewonnen'
+		);
+		if (ergebnis) log('Gesendet: ' + ergebnis);
+	} catch (err) {
+		log('E-Mail fehlgeschlagen: ' + String((err as Error).message));
+	}
+}
+
+if (neueBestaetigungen.length) {
+	try {
+		const ergebnis = await mailSenden(
+			`📩 ${neueBestaetigungen.length} Teilnahme${neueBestaetigungen.length > 1 ? 'n' : ''} bestätigen`,
+			[
+				'Diese Gewinnspiele zählen erst, wenn du den Link in der Bestätigungs-Mail anklickst:',
+				...neueBestaetigungen.map((t) => `📩 ${t.titel ?? t.betreff}${t.link ? ': ' + t.link : ''}`)
+			],
+			'/'
 		);
 		if (ergebnis) log('Gesendet: ' + ergebnis);
 	} catch (err) {

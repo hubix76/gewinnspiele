@@ -42,6 +42,8 @@ export interface MailTreffer {
 	empfangen_am: string | null;
 	verdacht: string | null;
 	erledigt: boolean;
+	art?: 'gewinn' | 'bestaetigung';
+	link?: string | null;
 }
 
 export const STATUS_LABEL: Record<Status, string> = {
