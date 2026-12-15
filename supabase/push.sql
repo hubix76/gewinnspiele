@@ -16,3 +16,9 @@ create policy "eigene abos loeschen" on public.push_abos for delete using (auth.
 grant select, insert, delete on public.push_abos to authenticated;
 grant select, delete on public.push_abos to service_role;
 grant select on public.gewinnspiele to service_role;
+
+-- Upsert aus der App braucht auch Update-Rechte
+grant update on public.push_abos to authenticated;
+drop policy if exists "eigene abos aendern" on public.push_abos;
+create policy "eigene abos aendern" on public.push_abos
+  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
