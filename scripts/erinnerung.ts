@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
-import { heuteFaellig, istAbgelaufen, tageBis } from '../src/lib/model.ts';
+import { gewinnAntwortOffen, heuteFaellig, istAbgelaufen, tageBis } from '../src/lib/model.ts';
 
 const test = process.argv.includes('--test');
 const log = (z: string) => {
@@ -49,19 +49,26 @@ for (const [userId, geraete] of nachUser) {
 		return t !== null && t <= 1;
 	});
 
-	if (!faellig.length && !endenBald.length && !test) {
+	const gewinnFristen = liste.filter((g) => {
+		if (!gewinnAntwortOffen(g)) return false;
+		const t = tageBis(g.gewinn_antwort_bis ?? null);
+		return t === null || t <= 2; // ohne Frist: trotzdem erinnern, bis abgehakt
+	});
+
+	if (!faellig.length && !endenBald.length && !gewinnFristen.length && !test) {
 		log('Heute nichts zu erinnern.');
 		continue;
 	}
 
 	const teile: string[] = [];
+	if (gewinnFristen.length) teile.push(`🏆 ${gewinnFristen.length} Gewinn${gewinnFristen.length === 1 ? '' : 'e'} bestätigen`);
 	if (faellig.length) teile.push(`${faellig.length} heute fällig`);
 	if (endenBald.length) teile.push(`${endenBald.length} ${endenBald.length === 1 ? 'endet' : 'enden'} bald`);
-	const namen = [...endenBald, ...faellig].slice(0, 3).map((g) => g.titel);
+	const namen = [...gewinnFristen, ...endenBald, ...faellig].slice(0, 3).map((g) => g.titel);
 	const nachricht = {
 		titel: teile.length ? 'Gewinnspiele: ' + teile.join(', ') : 'Gewinnspiele: Test',
 		text: namen.length ? namen.join(' · ') : 'Erinnerungen funktionieren.',
-		url: faellig.length ? '/?ansicht=faellig' : '/'
+		url: gewinnFristen.length ? '/?ansicht=gewonnen' : faellig.length ? '/?ansicht=faellig' : '/'
 	};
 
 	for (const g of geraete) {

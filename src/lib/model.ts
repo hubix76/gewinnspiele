@@ -2,6 +2,8 @@ export type Status = 'neu' | 'teilgenommen' | 'gewonnen' | 'verloren' | 'abgelau
 export type Kategorie = 'technik' | 'reise' | 'geld' | 'haushalt' | 'auto' | 'sonstiges';
 export type Art = 'formular' | 'quiz' | 'kassenbon' | 'social' | 'sonstiges';
 export type Rhythmus = 'einmalig' | 'taeglich' | 'woechentlich';
+export type Aufwand = 'gering' | 'mittel' | 'hoch';
+export type GewinnSchritt = 'benachrichtigt' | 'bestaetigt' | 'erhalten';
 
 export interface Gewinnspiel {
 	id: string;
@@ -21,6 +23,11 @@ export interface Gewinnspiel {
 	zuletzt_teilgenommen: string | null;
 	notiz: string | null;
 	erstellt_am: string;
+	// ab Migration 002 (koennen in aelteren Datenbanken fehlen)
+	anzahl_gewinne?: number | null;
+	aufwand?: Aufwand | null;
+	gewinn_schritt?: GewinnSchritt | null;
+	gewinn_antwort_bis?: string | null;
 }
 
 export type Entwurf = Omit<Gewinnspiel, 'id' | 'erstellt_am'> & { id?: string };
@@ -56,6 +63,43 @@ export const RHYTHMUS_LABEL: Record<Rhythmus, string> = {
 	taeglich: 'Täglich',
 	woechentlich: 'Wöchentlich'
 };
+
+export const AUFWAND_LABEL: Record<Aufwand, string> = {
+	gering: 'Gering (nur Formular)',
+	mittel: 'Mittel (Quiz, Rätsel)',
+	hoch: 'Hoch (Foto, Kreativ, Einkauf)'
+};
+
+export const GEWINN_SCHRITTE: [GewinnSchritt, string][] = [
+	['benachrichtigt', 'Benachrichtigt'],
+	['bestaetigt', 'Daten geschickt'],
+	['erhalten', 'Erhalten']
+];
+
+/** Aufwand: eingetragen oder aus der Teilnahmeart geschaetzt */
+export function aufwandVon(g: Gewinnspiel): Aufwand {
+	if (g.aufwand) return g.aufwand;
+	if (g.art === 'formular') return 'gering';
+	if (g.art === 'kassenbon') return 'hoch';
+	return 'mittel';
+}
+
+/**
+ * "Lohnt sich"-Punkte: viele Gewinne, wenig Aufwand, hoher Wert.
+ * Gewinne zaehlen am staerksten (Wurzel, damit 100 Gewinne nicht alles erschlagen),
+ * der Wert nur logarithmisch, der Aufwand teilt.
+ */
+export function lohntSich(g: Gewinnspiel): number {
+	const gewinne = Math.sqrt(g.anzahl_gewinne ?? 1);
+	const wert = 1 + Math.log10(Math.max(10, g.wert_eur ?? 100));
+	const aufwand = { gering: 1, mittel: 1.6, hoch: 2.5 }[aufwandVon(g)];
+	return (gewinne * wert) / aufwand;
+}
+
+/** Offener Gewinn, bei dem noch eine Rueckmeldung faellig ist */
+export function gewinnAntwortOffen(g: Gewinnspiel): boolean {
+	return g.status === 'gewonnen' && g.gewinn_schritt === 'benachrichtigt';
+}
 
 // ---------- Datumshilfen ----------
 

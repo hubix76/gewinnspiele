@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Entwurf, Gewinnspiel } from './model.ts';
-	import { ART_LABEL, KATEGORIE_LABEL, RHYTHMUS_LABEL, STATUS_LABEL } from './model.ts';
+	import { ART_LABEL, AUFWAND_LABEL, GEWINN_SCHRITTE, KATEGORIE_LABEL, RHYTHMUS_LABEL, STATUS_LABEL } from './model.ts';
 	import { aliasFuer } from './alias.ts';
 	import { store } from './store.svelte.ts';
 	import { untrack } from 'svelte';
@@ -45,6 +45,10 @@
 	// Alias automatisch aus dem Veranstalter ableiten, solange er nicht von Hand geaendert wurde
 	$effect(() => {
 		if (!aliasManuell) e.alias = aliasFuer(e.veranstalter) || null;
+	});
+
+	$effect(() => {
+		if (e.status === 'gewonnen' && !e.gewinn_schritt) e.gewinn_schritt = 'benachrichtigt';
 	});
 
 	async function speichern(ev: SubmitEvent) {
@@ -117,6 +121,18 @@
 				</label>
 			</div>
 
+			<div class="reihe">
+				<label class="feld">Anzahl Gewinne
+					<input type="number" min="1" step="1" bind:value={e.anzahl_gewinne} inputmode="numeric" placeholder="1" />
+				</label>
+				<label class="feld">Aufwand
+					<select bind:value={e.aufwand}>
+						<option value={null}>Automatisch</option>
+						{#each Object.entries(AUFWAND_LABEL) as [k, v]}<option value={k}>{v}</option>{/each}
+					</select>
+				</label>
+			</div>
+
 			<label class="check">
 				<input type="checkbox" bind:checked={e.werbung_pflicht} />
 				Werbeeinwilligung ist Pflicht
@@ -132,6 +148,22 @@
 					<input bind:value={e.quelle} placeholder="z. B. Schnäppchenfuchs" />
 				</label>
 			</div>
+
+			{#if e.status === 'gewonnen'}
+				<div class="gewinn">
+					<h3>🏆 Gewinn</h3>
+					<div class="reihe">
+						<label class="feld">Stand
+							<select bind:value={e.gewinn_schritt}>
+								{#each GEWINN_SCHRITTE as [k, v]}<option value={k}>{v}</option>{/each}
+							</select>
+						</label>
+						<label class="feld">Antworten bis
+							<input type="date" bind:value={e.gewinn_antwort_bis} />
+						</label>
+					</div>
+				</div>
+			{/if}
 
 			<label class="feld">Notiz
 				<textarea rows="2" bind:value={e.notiz}></textarea>
@@ -214,6 +246,19 @@
 		height: 22px;
 		min-height: 0;
 		accent-color: var(--accent);
+	}
+	.gewinn {
+		border: 1px solid var(--gold);
+		background: var(--gold-soft);
+		border-radius: 12px;
+		padding: 12px;
+		display: grid;
+		gap: 10px;
+	}
+	.gewinn h3 {
+		margin: 0;
+		font-size: 15px;
+		color: var(--gold);
 	}
 	.fuss {
 		display: flex;

@@ -8,6 +8,8 @@
 		effektiverStatus,
 		formatDatum,
 		formatEuro,
+		GEWINN_SCHRITTE,
+		gewinnAntwortOffen,
 		heute,
 		heuteFaellig,
 		tageBis
@@ -104,6 +106,19 @@
 
 	let hinweis = $state(false);
 
+	let schrittIndex = $derived(GEWINN_SCHRITTE.findIndex(([k]) => k === g.gewinn_schritt));
+	let antwortTage = $derived(gewinnAntwortOffen(g) ? tageBis(g.gewinn_antwort_bis ?? null) : null);
+
+	async function gewonnen() {
+		await store.aendern(g.id, { status: 'gewonnen', gewinn_schritt: 'benachrichtigt' });
+		const neu = store.liste.find((x) => x.id === g.id);
+		if (neu) onEdit(neu); // direkt Antwortfrist eintragen koennen
+	}
+
+	function schrittSetzen(i: number) {
+		store.aendern(g.id, { gewinn_schritt: GEWINN_SCHRITTE[i][0] });
+	}
+
 	/** Alias kopieren und Gewinnspiel oeffnen, beides mit einem Tipp */
 	function teilnehmen() {
 		if (!g.link) return;
@@ -155,7 +170,13 @@
 	{/if}
 
 	<div class="tags">
-		<span class="tag frist {fristKlasse}">{fristText}</span>
+		{#if status !== 'gewonnen'}<span class="tag frist {fristKlasse}">{fristText}</span>{/if}
+		{#if antwortTage !== null}
+			<span class="tag frist dringend">
+				{antwortTage < 0 ? 'Antwortfrist vorbei!' : antwortTage === 0 ? 'Heute antworten!' : `Antworten bis ${formatDatum(g.gewinn_antwort_bis ?? null)}`}
+			</span>
+		{/if}
+		{#if (g.anzahl_gewinne ?? 0) > 1}<span class="tag gewinne">{g.anzahl_gewinne} Gewinne</span>{/if}
 		{#if status !== 'neu'}<span class="tag status-{status}">{STATUS_LABEL[status]}</span>{/if}
 		{#if faellig}<span class="tag faellig">heute fällig</span>{/if}
 		{#if g.rhythmus !== 'einmalig'}<span class="tag">{RHYTHMUS_LABEL[g.rhythmus]}</span>{/if}
@@ -163,6 +184,22 @@
 		<span class="tag">{ART_LABEL[g.art]}</span>
 		{#if g.werbung_pflicht}<span class="tag werbung">Werbeeinwilligung</span>{/if}
 	</div>
+
+	{#if status === 'gewonnen'}
+		<div class="schritte" role="group" aria-label="Stand des Gewinns">
+			{#each GEWINN_SCHRITTE as [k, label], i (k)}
+				<button
+					class="schritt"
+					class:fertig={i <= schrittIndex}
+					aria-pressed={i <= schrittIndex}
+					onclick={() => schrittSetzen(i === schrittIndex && i > 0 ? i - 1 : i)}
+				>
+					<span class="punkt">{i <= schrittIndex ? '✓' : i + 1}</span>
+					{label}
+				</button>
+			{/each}
+		</div>
+	{/if}
 
 	{#if g.alias}
 		<button class="alias" onclick={kopieren}>
@@ -182,7 +219,7 @@
 				</button>
 			{/if}
 			{#if status === 'teilgenommen'}
-				<button class="btn klein" onclick={() => store.aendern(g.id, { status: 'gewonnen' })}>🏆 Gewonnen</button>
+				<button class="btn klein" onclick={gewonnen}>🏆 Gewonnen</button>
 			{/if}
 		</div>
 	{/if}
@@ -312,6 +349,47 @@
 		background: var(--accent-soft);
 		color: var(--accent);
 		font-weight: 600;
+	}
+	.tag.gewinne {
+		background: var(--accent-soft);
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.schritte {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 6px;
+	}
+	.schritt {
+		display: grid;
+		justify-items: center;
+		gap: 4px;
+		padding: 8px 4px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--surface);
+		font-size: 12px;
+		color: var(--muted);
+		line-height: 1.2;
+		text-align: center;
+	}
+	.schritt .punkt {
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--surface-2);
+		font-weight: 700;
+		font-size: 12px;
+	}
+	.schritt.fertig {
+		border-color: var(--gold);
+		color: var(--text);
+	}
+	.schritt.fertig .punkt {
+		background: var(--gold);
+		color: var(--surface);
 	}
 	.tag.werbung {
 		background: var(--warn-soft);

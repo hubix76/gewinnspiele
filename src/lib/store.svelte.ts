@@ -109,9 +109,12 @@ class GewinnspielStore {
 	}
 }
 
+const NEUE_FELDER = ['anzahl_gewinne', 'aufwand', 'gewinn_schritt', 'gewinn_antwort_bis'] as const;
+
 function bereinigen(e: Entwurf): Entwurf {
 	const leer = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
-	return {
+	const zahl = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
+	const sauber: Entwurf = {
 		...e,
 		titel: e.titel.trim(),
 		veranstalter: e.veranstalter.trim(),
@@ -121,8 +124,16 @@ function bereinigen(e: Entwurf): Entwurf {
 		alias: leer(e.alias),
 		notiz: leer(e.notiz),
 		einsendeschluss: leer(e.einsendeschluss),
-		wert_eur: e.wert_eur === null || (e.wert_eur as unknown) === '' ? null : Number(e.wert_eur)
+		wert_eur: zahl(e.wert_eur),
+		anzahl_gewinne: zahl(e.anzahl_gewinne),
+		aufwand: e.aufwand || null,
+		gewinn_schritt: e.gewinn_schritt || null,
+		gewinn_antwort_bis: leer(e.gewinn_antwort_bis)
 	};
+	// Neue Felder, die es im Eintrag nie gab und die leer sind, weglassen:
+	// so funktioniert Speichern auch vor der Datenbank-Migration
+	for (const k of NEUE_FELDER) if (sauber[k] === null && !(k in e && e[k] !== undefined)) delete sauber[k];
+	return sauber;
 }
 
 const DEMO_KEY = 'gewinn-demo-v1';

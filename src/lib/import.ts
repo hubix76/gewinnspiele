@@ -1,5 +1,5 @@
-import type { Art, Entwurf, Gewinnspiel, Kategorie, Rhythmus } from './model.ts';
-import { ART_LABEL, KATEGORIE_LABEL, RHYTHMUS_LABEL } from './model.ts';
+import type { Art, Aufwand, Entwurf, Gewinnspiel, Kategorie, Rhythmus } from './model.ts';
+import { ART_LABEL, AUFWAND_LABEL, KATEGORIE_LABEL, RHYTHMUS_LABEL } from './model.ts';
 import { aliasFuer } from './alias.ts';
 
 export interface ImportErgebnis {
@@ -108,6 +108,8 @@ export function importAuswerten(roh: string, vorhanden: Gewinnspiel[]): ImportEr
 				const a = enumWert<Art>(o.art, ART_LABEL, alt.art);
 				if (a !== alt.art) felder.art = a;
 			}
+			const anz = Number(o.anzahl_gewinne);
+			if (anz > 0 && Math.round(anz) !== alt.anzahl_gewinne) felder.anzahl_gewinne = Math.round(anz);
 			const q = text(o.quelle);
 			if (q && q !== alt.quelle) felder.quelle = q;
 			if (Object.keys(felder).length) ergebnis.aktualisieren.push({ id: alt.id, titel, felder });
@@ -135,7 +137,11 @@ export function importAuswerten(roh: string, vorhanden: Gewinnspiel[]): ImportEr
 			werbung_pflicht: o.werbung_pflicht === true || o.werbung_pflicht === 'ja',
 			status: 'neu',
 			zuletzt_teilgenommen: null,
-			notiz: text(o.notiz)
+			notiz: text(o.notiz),
+			...(Number(o.anzahl_gewinne) > 0 ? { anzahl_gewinne: Math.round(Number(o.anzahl_gewinne)) } : {}),
+			...(o.aufwand && String(o.aufwand).toLowerCase() in AUFWAND_LABEL
+				? { aufwand: String(o.aufwand).toLowerCase() as Aufwand }
+				: {})
 		});
 	});
 

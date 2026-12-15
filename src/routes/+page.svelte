@@ -7,11 +7,21 @@
 	import Import from '#lib/Import.svelte';
 	import { pushAusschalten, pushEinschalten, pushStatus } from '#lib/push.ts';
 	import type { Art, Entwurf, Gewinnspiel, Kategorie } from '#lib/model.ts';
-	import { ART_LABEL, KATEGORIE_LABEL, effektiverStatus, formatEuro, heute, heuteFaellig, tageBis } from '#lib/model.ts';
+	import {
+		ART_LABEL,
+		KATEGORIE_LABEL,
+		effektiverStatus,
+		formatEuro,
+		gewinnAntwortOffen,
+		heute,
+		heuteFaellig,
+		lohntSich,
+		tageBis
+	} from '#lib/model.ts';
 
 	type Ansicht = 'offen' | 'faellig' | 'teilgenommen' | 'gewonnen' | 'archiv' | 'alle';
 	type Frist = 'alle' | 'heute' | 'woche' | 'monat';
-	type Sortierung = 'frist' | 'wert' | 'neu';
+	type Sortierung = 'frist' | 'lohnt' | 'wert' | 'neu';
 
 	const FILTER_KEY = 'gewinn-filter-v1';
 	const standard = {
@@ -159,6 +169,8 @@
 		alle: store.liste.length
 	});
 
+	let offeneGewinne = $derived(store.liste.filter(gewinnAntwortOffen).length);
+
 	let gewinnSumme = $derived(
 		store.liste.filter((g) => g.status === 'gewonnen').reduce((s, g) => s + (g.wert_eur ?? 0), 0)
 	);
@@ -189,6 +201,11 @@
 		});
 		const fristWert = (g: Gewinnspiel) => tageBis(g.einsendeschluss) ?? 99999;
 		return liste.sort((a, b) => {
+			// Gewinne mit offener Rueckmeldung immer ganz oben
+			const ga = gewinnAntwortOffen(a) ? 0 : 1;
+			const gb = gewinnAntwortOffen(b) ? 0 : 1;
+			if (ga !== gb) return ga - gb;
+			if (f.sortierung === 'lohnt') return lohntSich(b) - lohntSich(a);
 			if (f.sortierung === 'wert') return (b.wert_eur ?? 0) - (a.wert_eur ?? 0);
 			if (f.sortierung === 'neu') return b.erstellt_am.localeCompare(a.erstellt_am);
 			// Frist: heute faellige zuerst, dann nach Ablauf
@@ -258,7 +275,8 @@
 				<strong>{zaehler.faellig}</strong><span>heute fällig</span>
 			</button>
 			<button class="stat gold" onclick={() => (f.ansicht = 'gewonnen')}>
-				<strong>{zaehler.gewonnen}</strong><span>{gewinnSumme ? formatEuro(gewinnSumme) : 'gewonnen'}</span>
+				<strong>{zaehler.gewonnen}</strong>
+				<span>{offeneGewinne ? `${offeneGewinne} antworten!` : gewinnSumme ? formatEuro(gewinnSumme) : 'gewonnen'}</span>
 			</button>
 		</div>
 
@@ -312,6 +330,7 @@
 				<label class="feld">Sortierung
 					<select bind:value={f.sortierung}>
 						<option value="frist">Nach Frist</option>
+						<option value="lohnt">Lohnt sich</option>
 						<option value="wert">Nach Wert</option>
 						<option value="neu">Zuletzt hinzugefügt</option>
 					</select>
