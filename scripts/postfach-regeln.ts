@@ -133,3 +133,17 @@ export function abmeldung(header: string | undefined | null): { link: string | n
 		mail: teile.find((t) => /^mailto:/i.test(t)) ?? null
 	};
 }
+
+/** Abmeldelink im Mailtext suchen, falls die Kopfzeile fehlt (Fusszeile "abmelden", "abbestellen" ...) */
+export function abmeldeLinkImText(html: string, text: string): string | null {
+	const links: { url: string; text: string }[] = [];
+	for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+		links.push({ url: m[1].replace(/&amp;/g, '&'), text: m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() });
+	}
+	for (const m of text.matchAll(/https?:\/\/[^\s<>")\]]+/g)) links.push({ url: m[0], text: '' });
+	const abmelden = /abmelden|abbestellen|austragen|unsubscribe|opt-?out|newsletter (?:kündigen|beenden)/iu;
+	const treffer =
+		links.find((l) => abmelden.test(l.text) && /^https?:/i.test(l.url)) ??
+		links.find((l) => /unsubscribe|abmeld|abbestell|optout|opt-out/i.test(l.url) && /^https?:/i.test(l.url));
+	return treffer?.url ?? null;
+}

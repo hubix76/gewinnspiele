@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
-import { abmeldung, bewerten } from './postfach-regeln.ts';
+import { abmeldeLinkImText, abmeldung, bewerten } from './postfach-regeln.ts';
 import { mailSenden } from './mail-senden.ts';
 
 const log = (z: string) => {
@@ -65,9 +65,12 @@ async function newsletterMerken(
 	header: unknown,
 	alias: string | null,
 	gewinnspielId: string | null,
-	datum: Date | undefined
+	datum: Date | undefined,
+	ersatzLink: string | null = null
 ) {
-	const { link, mail } = abmeldung(header as string);
+	const kopf = abmeldung(header as string);
+	const link = kopf.link ?? ersatzLink;
+	const mail = kopf.mail;
 	if (!link && !mail) return;
 	const domain = hauptdomain(von?.address ?? '');
 	if (!domain) return;
@@ -124,7 +127,9 @@ for (const pfad of ordner) {
 				liste as Gewinnspiel[],
 				aliasDomain
 			);
-			await newsletterMerken(von, mail.headers.get('list-unsubscribe'), b.alias, b.gewinnspiel?.id ?? null, mail.date);
+			// Bestaetigungs-Mails sind noch kein Newsletter, ihr Abmeldelink waere verfrueht
+			const ersatz = b.bestaetigung ? null : abmeldeLinkImText(typeof mail.html === 'string' ? mail.html : '', mail.text ?? '');
+			await newsletterMerken(von, mail.headers.get('list-unsubscribe'), b.alias, b.gewinnspiel?.id ?? null, mail.date, ersatz);
 
 			if (b.absage && b.gewinnspiel && ['neu', 'teilgenommen'].includes(b.gewinnspiel.status)) {
 				const { error: e3 } = await db
