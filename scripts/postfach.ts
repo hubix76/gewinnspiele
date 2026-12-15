@@ -11,6 +11,7 @@ import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
 import { bewerten } from './postfach-regeln.ts';
+import { mailSenden } from './mail-senden.ts';
 
 const log = (z: string) => {
 	console.log(z);
@@ -60,6 +61,8 @@ for (const pfad of ordner) {
 				);
 			const empfaenger = [...adressen(mail.to), ...adressen(mail.cc), ...adressen(mail.headers.get('delivered-to') ? { value: [{ address: String(mail.headers.get('delivered-to')) }] } : null)].filter(Boolean);
 			const von = mail.from?.value?.[0];
+			// Eigene Erinnerungs-Mails nicht auswerten
+			if ((von?.address ?? '').toLowerCase() === imapUser.toLowerCase()) continue;
 			const b = bewerten(
 				{
 					empfaenger,
@@ -102,6 +105,20 @@ await client.logout();
 
 log(`${geprueft} Mails geprüft (${ordner.join(', ')}), ${neueTreffer.length} neue mögliche Gewinnbenachrichtigungen.`);
 neueTreffer.forEach((t) => log(`- ${t.verdacht ? '⚠️ ' : '🏆 '}${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`));
+
+// E-Mail, falls eingerichtet
+if (neueTreffer.length) {
+	try {
+		const ergebnis = await mailSenden(
+			neueTreffer.some((t) => !t.verdacht) ? '🏆 Mögliche Gewinnbenachrichtigung' : '⚠️ Verdächtige Gewinn-Mail',
+			neueTreffer.map((t) => `${t.verdacht ? '⚠️' : '🏆'} ${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`),
+			'/?ansicht=gewonnen'
+		);
+		if (ergebnis) log('Gesendet: ' + ergebnis);
+	} catch (err) {
+		log('E-Mail fehlgeschlagen: ' + String((err as Error).message));
+	}
+}
 
 // Push-Nachricht, falls Erinnerungen eingerichtet sind
 if (neueTreffer.length && env.VAPID_PRIVATE_KEY) {

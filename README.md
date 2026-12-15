@@ -114,3 +114,7 @@ Einmalig einrichten:
 1. In Supabase `supabase/003-postfach.sql` ausführen.
 2. GitHub Secrets: `IMAP_PASSWORT` (Passwort des Postfachs gewinn@), dazu `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `IMPORT_USER_ID`.
 3. Test: Actions > Postfach prüfen > Run workflow (prüft standardmäßig 14 Tage zurück).
+
+## Erinnerungen per E-Mail
+
+Zusätzlich oder statt Push: Secret `ERINNERUNG_EMAIL` mit der Empfängeradresse anlegen. Verschickt wird über `gewinn@geschmuckelt.de` (goneo SMTP, nutzt `IMAP_PASSWORT`). Gilt für die tägliche Erinnerung und für neue Treffer aus dem Postfach.

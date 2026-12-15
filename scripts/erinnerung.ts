@@ -4,6 +4,7 @@ import { appendFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
+import { mailSenden } from './mail-senden.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
 import { gewinnAntwortOffen, heuteFaellig, istAbgelaufen, tageBis } from '../src/lib/model.ts';
 
@@ -14,26 +15,26 @@ const log = (z: string) => {
 };
 
 const { SUPABASE_URL, SUPABASE_SECRET_KEY, VAPID_PRIVATE_KEY } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !VAPID_PRIVATE_KEY) {
-	log('Fehler: SUPABASE_URL, SUPABASE_SECRET_KEY oder VAPID_PRIVATE_KEY fehlt (GitHub Secrets prüfen).');
+if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+	log('Fehler: SUPABASE_URL oder SUPABASE_SECRET_KEY fehlt (GitHub Secrets prüfen).');
 	process.exit(1);
 }
 
-webpush.setVapidDetails('mailto:gewinn@geschmuckelt.de', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+if (VAPID_PRIVATE_KEY) webpush.setVapidDetails('mailto:gewinn@geschmuckelt.de', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 const db = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 
 const { data: abos, error } = await db.from('push_abos').select('*');
-if (error) {
-	log('Fehler beim Laden der Abos: ' + error.message);
-	process.exit(1);
-}
-if (!abos?.length) {
-	log('Keine Geräte für Erinnerungen angemeldet.');
+if (error) log('Hinweis: Push-Abos nicht lesbar: ' + error.message);
+
+type Abo = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
+const nachUser = new Map<string, Abo[]>();
+(abos ?? []).forEach((a: Abo) => nachUser.set(a.user_id, [...(nachUser.get(a.user_id) ?? []), a]));
+// E-Mail-Erinnerung auch ohne Push-Geraet
+if (process.env.IMPORT_USER_ID && !nachUser.has(process.env.IMPORT_USER_ID)) nachUser.set(process.env.IMPORT_USER_ID, []);
+if (!nachUser.size) {
+	log('Weder Push-Geräte noch IMPORT_USER_ID für E-Mail vorhanden.');
 	process.exit(0);
 }
-
-const nachUser = new Map<string, typeof abos>();
-abos.forEach((a) => nachUser.set(a.user_id, [...(nachUser.get(a.user_id) ?? []), a]));
 
 for (const [userId, geraete] of nachUser) {
 	const { data, error: e2 } = await db.from('gewinnspiele').select('*').eq('user_id', userId);
@@ -71,7 +72,23 @@ for (const [userId, geraete] of nachUser) {
 		url: gewinnFristen.length ? '/?ansicht=gewonnen' : faellig.length ? '/?ansicht=faellig' : '/'
 	};
 
-	for (const g of geraete) {
+	try {
+		const ergebnis = await mailSenden(
+			nachricht.titel,
+			[
+				...gewinnFristen.map((g) => `🏆 Gewinn bestätigen: ${g.titel}`),
+				...endenBald.map((g) => `⏰ Endet bald: ${g.titel}`),
+				...faellig.map((g) => `🔁 Heute fällig: ${g.titel}`),
+				...(test && !teile.length ? ['Test: E-Mail-Erinnerungen funktionieren.'] : [])
+			],
+			nachricht.url
+		);
+		if (ergebnis) log('Gesendet: ' + ergebnis);
+	} catch (err) {
+		log('E-Mail fehlgeschlagen: ' + String((err as Error).message));
+	}
+
+	for (const g of VAPID_PRIVATE_KEY ? geraete : []) {
 		try {
 			await webpush.sendNotification(
 				{ endpoint: g.endpoint, keys: { p256dh: g.p256dh, auth: g.auth } },

@@ -28,4 +28,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          IMPORT_USER_ID: ${{ secrets.IMPORT_USER_ID }}
+          IMAP_PASSWORT: ${{ secrets.IMAP_PASSWORT }}
+          ERINNERUNG_EMAIL: ${{ secrets.ERINNERUNG_EMAIL }}
         run: node --experimental-strip-types scripts/erinnerung.ts ${{ github.event.inputs.test == 'true' && '--test' || '' }}

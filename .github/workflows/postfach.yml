@@ -29,5 +29,6 @@ jobs:
           IMPORT_USER_ID: ${{ secrets.IMPORT_USER_ID }}
           IMAP_PASSWORT: ${{ secrets.IMAP_PASSWORT }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          ERINNERUNG_EMAIL: ${{ secrets.ERINNERUNG_EMAIL }}
           TAGE: ${{ github.event.inputs.tage || '3' }}
         run: node --experimental-strip-types scripts/postfach.ts
