@@ -18,7 +18,7 @@ for (const pfad of ['INBOX', 'INBOX.Junk']) {
 		for await (const m of client.fetch(uids, { source: true }, { uid: true })) {
 			const mail = await simpleParser(m.source as Buffer);
 			const von = mail.from?.text ?? '';
-			console.log(`- ${mail.date?.toISOString()} | ${von} | ${mail.subject}`);
+			console.log(`- ${mail.date?.toISOString()} | ${von} | ${mail.subject} | List-Unsubscribe: ${mail.headers.get('list-unsubscribe') ? 'ja' : 'nein'}`);
 			if (/mailer-daemon|postmaster|undeliver|unzustellbar|returned|failure|delivery status/i.test(von + ' ' + (mail.subject ?? ''))) {
 				const text = (mail.text ?? '').replace(/\s+/g, ' ');
 				const grund = text.match(/(5\d\d[ .-][\d.]+ .{0,300})/)?.[1] ?? text.slice(0, 600);
