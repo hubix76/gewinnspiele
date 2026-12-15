@@ -9,6 +9,10 @@ on:
       tage:
         description: 'Wie viele Tage zurück prüfen'
         default: '14'
+      erledigt:
+        description: 'Gefundenes direkt als erledigt speichern (nichts verschicken)'
+        type: boolean
+        default: false
 
 jobs:
   pruefen:
@@ -31,4 +35,5 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           ERINNERUNG_EMAIL: ${{ secrets.ERINNERUNG_EMAIL }}
           TAGE: ${{ github.event.inputs.tage || '3' }}
+          ALS_ERLEDIGT: ${{ github.event.inputs.erledigt || 'false' }}
         run: node --experimental-strip-types scripts/postfach.ts

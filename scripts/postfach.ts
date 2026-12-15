@@ -26,6 +26,8 @@ if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !env.IMPORT_USER_ID || !env
 	process.exit(1);
 }
 const userId = env.IMPORT_USER_ID;
+// Einmal-Modus: gefundene Treffer gleich als erledigt speichern und nichts verschicken
+const alsErledigt = env.ALS_ERLEDIGT === 'true';
 const db = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 
 const { data: liste, error } = await db.from('gewinnspiele').select('*').eq('user_id', userId);
@@ -92,6 +94,7 @@ for (const pfad of ordner) {
 						auszug: (mail.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400),
 						empfangen_am: mail.date?.toISOString() ?? null,
 						verdacht: b.gewinn ? b.verdacht : null,
+						erledigt: alsErledigt,
 						...(b.bestaetigung ? { art: 'bestaetigung', link: b.bestaetigungsLink } : {})
 					},
 					{ onConflict: 'user_id,message_id', ignoreDuplicates: true }
@@ -112,6 +115,11 @@ log(`${geprueft} Mails geprüft (${ordner.join(', ')}), ${neueTreffer.length} ne
 log(`${neueBestaetigungen.length} neue Bestätigungs-Mails.`);
 neueBestaetigungen.forEach((t) => log(`- 📩 ${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.link ? '' : ' (kein Link gefunden)'}`));
 neueTreffer.forEach((t) => log(`- ${t.verdacht ? '⚠️ ' : '🏆 '}${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`));
+
+if (alsErledigt) {
+	log('Einmal-Modus: alles als erledigt gespeichert, keine Benachrichtigungen verschickt.');
+	process.exit(0);
+}
 
 // E-Mail, falls eingerichtet
 if (neueTreffer.length) {
