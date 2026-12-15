@@ -6,7 +6,7 @@
 	import Editor from '#lib/Editor.svelte';
 	import Import from '#lib/Import.svelte';
 	import Postfach from '#lib/Postfach.svelte';
-	import { pushAusschalten, pushEinschalten, pushStatus } from '#lib/push.ts';
+	import { pushAbgleichen, pushAusschalten, pushEinschalten, pushStatus } from '#lib/push.ts';
 	import type { Art, Entwurf, Gewinnspiel, Kategorie } from '#lib/model.ts';
 	import {
 		ART_LABEL,
@@ -57,7 +57,10 @@
 			f.ansicht = ansicht as Ansicht;
 			history.replaceState(null, '', location.pathname);
 		}
-		pushStatus().then((s) => (glocke = s));
+		pushStatus().then((s) => {
+			glocke = s;
+			if (s === 'an' && !demoModus) pushAbgleichen();
+		});
 
 		// Nach dem Zurueckkommen vom Gewinnspiel nachfragen, ob teilgenommen wurde
 		const sichtbar = () => {

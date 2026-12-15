@@ -78,3 +78,19 @@ export async function pushAusschalten(): Promise<void> {
 	await supabase.from('push_abos').delete().eq('endpoint', abo.endpoint);
 	await abo.unsubscribe();
 }
+
+/** Vorhandene Browser-Anmeldung in der Datenbank sicherstellen (z. B. nach frueherem Speicherfehler) */
+export async function pushAbgleichen(): Promise<void> {
+	try {
+		if (!pushMoeglich() || Notification.permission !== 'granted') return;
+		const reg = await swBereit(3000);
+		const abo = await reg.pushManager.getSubscription();
+		if (!abo) return;
+		const j = abo.toJSON();
+		await supabase
+			.from('push_abos')
+			.upsert({ endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth }, { onConflict: 'endpoint' });
+	} catch {
+		/* still: naechster Start versucht es erneut */
+	}
+}
