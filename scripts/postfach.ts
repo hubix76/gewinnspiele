@@ -167,8 +167,8 @@ async function newsletterMerken(
 // Aufraeumen: frueher irrtuemlich angelegte Newsletter-Hinweise (z. B. Einstellungs-Seiten) entfernen
 for (const g of (liste ?? []) as Gewinnspiel[]) {
 	if (g.notiz?.startsWith('📰') && g.status === 'neu' && g.link && KEIN_HINWEIS.test(g.link)) {
-		const { error: e } = await db.from('gewinnspiele').delete().eq('id', g.id).eq('user_id', userId);
-		if (!e) log(`- 🧹 Fehlerhaften Hinweis entfernt: ${g.titel}`);
+		const { error: e } = await db.from('gewinnspiele').update({ status: 'ignoriert' }).eq('id', g.id).eq('user_id', userId);
+		log(e ? 'Fehler beim Aufräumen: ' + e.message : `- 🧹 Fehlerhaften Hinweis ausgeblendet: ${g.titel}`);
 	}
 }
 
