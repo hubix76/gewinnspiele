@@ -7,6 +7,7 @@
 	import Import from '#lib/Import.svelte';
 	import Postfach from '#lib/Postfach.svelte';
 	import Abmelden from '#lib/Abmelden.svelte';
+	import Durchklick from '#lib/Durchklick.svelte';
 	import { pushAbgleichen, pushAusschalten, pushEinschalten, pushStatus } from '#lib/push.ts';
 	import type { Art, Entwurf, Gewinnspiel, Kategorie } from '#lib/model.ts';
 	import {
@@ -49,7 +50,10 @@
 		} catch {
 			/* egal */
 		}
-		store.laden().then(geteiltOeffnen);
+		store.laden().then(() => {
+			geteiltOeffnen();
+			durchklickWiederherstellen();
+		});
 		store.ladeTreffer();
 		store.ladeNewsletter();
 		const neuLaden = () => {
@@ -70,7 +74,7 @@
 
 		// Nach dem Zurueckkommen vom Gewinnspiel nachfragen, ob teilgenommen wurde
 		const sichtbar = () => {
-			if (document.visibilityState === 'visible' && store.geoeffnet) rueckfrage = store.geoeffnet;
+			if (document.visibilityState === 'visible' && store.geoeffnet && !durchklick) rueckfrage = store.geoeffnet;
 		};
 		document.addEventListener('visibilitychange', sichtbar);
 		return () => {
@@ -137,6 +141,28 @@
 		const fehler = await pushEinschalten();
 		glocke = await pushStatus();
 		melden(fehler ?? 'Erinnerungen an. Du bekommst morgens eine Nachricht, wenn etwas fällig ist.', null, Boolean(fehler));
+	}
+
+	// ---------- Durchklick-Modus ----------
+	type DurchklickStart = { pos: number; geoeffnet: boolean; zaehler: { erledigt: number; uebersprungen: number; ignoriert: number } };
+	let durchklick = $state<{ ids: string[]; start?: DurchklickStart } | null>(null);
+
+	function durchklickStarten() {
+		rueckfrage = null;
+		store.geoeffnet = null;
+		durchklick = { ids: [...durchklickIds] };
+	}
+
+	/** Falls Android die App beim Wechsel beendet hat: angefangenen Durchgang fortsetzen */
+	function durchklickWiederherstellen() {
+		try {
+			const d = JSON.parse(localStorage.getItem('gewinn-durchklick-v1') ?? 'null');
+			if (d && d.tag === heute() && Array.isArray(d.ids) && d.pos < d.ids.length) {
+				durchklick = { ids: d.ids, start: { pos: d.pos, geoeffnet: d.geoeffnet, zaehler: d.zaehler } };
+			}
+		} catch {
+			/* egal */
+		}
 	}
 
 	let rueckfrage = $state<string | null>(null);
@@ -231,6 +257,11 @@
 			return fa - fb || fristWert(a) - fristWert(b);
 		});
 	});
+
+	// Durchklick: alle offenen bzw. faelligen Eintraege mit Link, in der angezeigten Reihenfolge
+	let durchklickIds = $derived(
+		ergebnis.filter((g) => g.link && (effektiverStatus(g) === 'neu' || heuteFaellig(g))).map((g) => g.id)
+	);
 
 	function toggleKategorie(k: Kategorie) {
 		f.kategorien = f.kategorien.includes(k) ? f.kategorien.filter((x) => x !== k) : [...f.kategorien, k];
@@ -393,6 +424,11 @@
 			</div>
 		{:else}
 			{#if f.ansicht === 'offen' || f.ansicht === 'faellig'}
+				{#if durchklickIds.length > 1}
+					<button class="btn primaer durchklick-start" onclick={durchklickStarten}>
+						▶ Alle {durchklickIds.length} nacheinander abarbeiten
+					</button>
+				{/if}
 				<p class="wischtipp">Tipp: Karte nach rechts wischen = erledigt, nach links = ignorieren</p>
 			{/if}
 			<div class="liste">
@@ -414,7 +450,9 @@
 		</div>
 	{/if}
 
-	{#if rueckfrageEintrag}
+	{#if durchklick}
+		<Durchklick ids={durchklick.ids} start={durchklick.start} onEnde={() => (durchklick = null)} />
+	{:else if rueckfrageEintrag}
 		<div class="rueckfrage" role="dialog" aria-label="Teilnahme bestätigen">
 			<p>Teilgenommen bei <strong>{rueckfrageEintrag.titel}</strong>?</p>
 			<div class="rf-knoepfe">
@@ -667,6 +705,11 @@
 		color: var(--danger);
 		padding: 8px 12px;
 		border-radius: 10px;
+	}
+	.durchklick-start {
+		width: 100%;
+		min-height: 46px;
+		margin-bottom: 8px;
 	}
 	.rueckfrage {
 		position: fixed;
