@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
-import { abmeldeLinkImText, abmeldung, bewerten, gewinnspielHinweise, linkSchluessel } from './postfach-regeln.ts';
+import { abmeldeLinkImText, abmeldung, bewerten, gewinnspielHinweise, linkSchluessel, REISE_BEZUG } from './postfach-regeln.ts';
 import { mailSenden } from './mail-senden.ts';
 
 const log = (z: string) => {
@@ -53,6 +53,14 @@ const absagen: string[] = [];
 let newsletterNeu = 0;
 const neueHinweise: { titel: string; von: string; link: string; frist: string | null }[] = [];
 const andereHinweise: string[] = [];
+// Absender, von denen schon Reise-Gewinnspiele in der Liste stehen (z. B. merian.de, bergwelten.com)
+const reiseDomains = new Set(
+	(liste ?? [])
+		.filter((g: Gewinnspiel) => g.kategorie === 'reise')
+		.flatMap((g: Gewinnspiel) => [g.link, g.quelle ? 'https://' + g.quelle : null])
+		.map((u: string | null) => { try { return u ? hauptdomain('x@' + new URL(u.startsWith('http') ? u : 'https://' + u).hostname) : ''; } catch { return ''; } })
+		.filter(Boolean)
+);
 const bekannteLinks = new Set((liste ?? []).map((g: Gewinnspiel) => linkSchluessel(g.link)).filter(Boolean));
 
 /** Tracking-Links aus Newslettern aufloesen, damit die echte Gewinnspielseite gespeichert wird */
@@ -80,8 +88,9 @@ async function hinweiseAuswerten(
 		if (!schluessel || bekannteLinks.has(schluessel)) continue;
 		bekannteLinks.add(schluessel);
 		const absender = von?.name?.trim() || hauptdomain(von?.address ?? '') || 'Newsletter';
-		if (!h.reise) {
-			andereHinweise.push(`${h.linkText || betreff} (${absender})`);
+		const reise = h.reise || REISE_BEZUG.test(betreff) || reiseDomains.has(hauptdomain(von?.address ?? ''));
+		if (!reise) {
+			andereHinweise.push(`${h.linkText || betreff} (${absender}): ${ziel}`);
 			continue;
 		}
 		if (h.einsendeschluss && h.einsendeschluss < new Date().toISOString().slice(0, 10)) continue;
