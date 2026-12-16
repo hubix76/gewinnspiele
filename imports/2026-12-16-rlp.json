@@ -1,0 +1,50 @@
+[
+  {
+    "titel": "Mosel-Adventskalender: täglich Gewinne, u. a. Kurzurlaub an der Mosel",
+    "veranstalter": "Mosellandtouristik",
+    "preis": "Täglich Tagesgewinne: Wein-Präsente, kulinarische Erlebnisse, Event-Tickets und ein Kurzurlaub an der Mosel",
+    "wert_eur": 300,
+    "anzahl_gewinne": 24,
+    "aufwand": "gering",
+    "kategorie": "reise",
+    "art": "quiz",
+    "rhythmus": "taeglich",
+    "einsendeschluss": "2026-12-24",
+    "link": "https://www.visitmosel.de/adventskalender",
+    "quelle": "visitmosel.de",
+    "werbung_pflicht": false,
+    "notiz": "Rheinland-Pfalz. Täglich neue Gewinnfrage, Antwort steht im Türchen-Text. Ohne Registrierung, Newsletter nur optional als Erinnerung. Verpasste Türchen nicht nachholbar."
+  },
+  {
+    "titel": "Pfalz Digital Adventskalender: Gewinne von Betrieben aus der Pfalz",
+    "veranstalter": "Pfalz Digital",
+    "preis": "Tagesgewinne von Betrieben aus der Pfalz (Abholung vor Ort), jede Teilnahme zählt zusätzlich als Los für den Hauptgewinn am 24.12.",
+    "wert_eur": null,
+    "anzahl_gewinne": 24,
+    "aufwand": "gering",
+    "kategorie": "sonstiges",
+    "art": "formular",
+    "rhythmus": "taeglich",
+    "einsendeschluss": "2026-12-24",
+    "link": "https://www.pfalzdigital.de/gewinnspiele/adventskalender-2026/",
+    "quelle": "pfalzdigital.de",
+    "werbung_pflicht": true,
+    "notiz": "Regional, Gewinne werden im Betrieb abgeholt (für dich gut erreichbar). Türchen ab 6 Uhr, sicherheitshalber bis 17 Uhr mitmachen (Seite nennt 17 und 23 Uhr). Bestätigungsmail anklicken. Teilnahme meldet zum Newsletter an. Ab 18, Wohnsitz DE."
+  },
+  {
+    "titel": "Jugendherbergen RLP/Saarland: 3 Tage Familienurlaub",
+    "veranstalter": "Die Jugendherbergen in Rheinland-Pfalz und im Saarland",
+    "preis": "Monatlich 3 Tage Familienurlaub mit Vollpension (max. 6 Personen) in einer von rund 40 Jugendherbergen in RLP und im Saarland",
+    "wert_eur": 600,
+    "anzahl_gewinne": 1,
+    "aufwand": "gering",
+    "kategorie": "reise",
+    "art": "formular",
+    "rhythmus": "einmalig",
+    "einsendeschluss": "2026-12-31",
+    "link": "https://www.diejugendherbergen.de/Familienurlaub/Familienulaub-gewinnen",
+    "quelle": "diejugendherbergen.de",
+    "werbung_pflicht": true,
+    "notiz": "Monatliche Verlosung, Teilnahme über Newsletter-Anmeldung. Seite konnte ich nicht öffnen, Link stammt aus den Teilnahmebedingungen des Veranstalters. Ab 18, Wohnsitz DE."
+  }
+]
