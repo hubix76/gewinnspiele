@@ -52,7 +52,11 @@ for (const [userId, geraete] of nachUser) {
 		if (!e4) g.status = 'verloren';
 	}
 	if (verfallen.length) log(`${verfallen.length} Gewinnspiel(e) nach 6 Wochen ohne Nachricht auf „Nicht gewonnen“ gesetzt.`);
-	const faellig = liste.filter(heuteFaellig);
+	// Monatliche nur am Monatsanfang (1. bis 3.) und in den letzten 5 Tagen erwähnen, sonst nervt es täglich
+	const tag = new Date().getDate();
+	const monatsende = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+	const monatsZeit = tag <= 3 || tag > monatsende - 5;
+	const faellig = liste.filter((g) => heuteFaellig(g) && (g.rhythmus !== 'monatlich' || monatsZeit));
 	const endenBald = liste.filter((g) => {
 		if (g.status !== 'neu' || istAbgelaufen(g)) return false;
 		const t = tageBis(g.einsendeschluss);
@@ -100,7 +104,7 @@ for (const [userId, geraete] of nachUser) {
 				...gewinnFristen.map((g) => `🏆 Gewinn bestätigen: ${g.titel}`),
 				...bestaetigen.map((b) => `📩 Teilnahme bestätigen: ${b.titel}${b.link ? ' ' + b.link : ''}`),
 				...endenBald.map((g) => `⏰ Endet bald: ${g.titel}`),
-				...faellig.map((g) => `🔁 Heute fällig: ${g.titel}`),
+				...faellig.map((g) => `🔁 ${g.rhythmus === 'monatlich' ? 'Diesen Monat wieder mitmachen' : 'Heute fällig'}: ${g.titel}`),
 				...(test && !teile.length ? ['Test: E-Mail-Erinnerungen funktionieren.'] : [])
 			],
 			nachricht.url

@@ -4,6 +4,7 @@
 		ART_LABEL,
 		KATEGORIE_LABEL,
 		RHYTHMUS_LABEL,
+		ERLEDIGT_LABEL,
 		STATUS_LABEL,
 		effektiverStatus,
 		formatDatum,
@@ -142,7 +143,7 @@
 
 <div class="wisch" class:aktiv={dx !== 0}>
 	<div class="hinter rechts" class:bereit={dx >= schwelle} style:opacity={dx > 0 ? Math.min(1, dx / schwelle) : 0}>
-		<span>✓ {g.rhythmus === 'einmalig' ? 'Erledigt' : 'Heute erledigt'}</span>
+		<span>✓ {ERLEDIGT_LABEL[g.rhythmus]}</span>
 	</div>
 	<div class="hinter links" class:bereit={-dx >= schwelle} style:opacity={dx < 0 ? Math.min(1, -dx / schwelle) : 0}>
 		<span>Ignorieren ✕</span>
@@ -184,7 +185,7 @@
 		{/if}
 		{#if (g.anzahl_gewinne ?? 0) > 1}<span class="tag gewinne">{g.anzahl_gewinne} Gewinne</span>{/if}
 		{#if status !== 'neu'}<span class="tag status-{status}">{STATUS_LABEL[status]}</span>{/if}
-		{#if faellig}<span class="tag faellig">heute fällig</span>{/if}
+		{#if faellig}<span class="tag faellig">{g.rhythmus === 'monatlich' ? 'wieder fällig' : 'heute fällig'}</span>{/if}
 		{#if g.rhythmus !== 'einmalig'}<span class="tag">{RHYTHMUS_LABEL[g.rhythmus]}</span>{/if}
 		<span class="tag">{KATEGORIE_LABEL[g.kategorie]}</span>
 		<span class="tag">{ART_LABEL[g.art]}</span>
@@ -221,7 +222,7 @@
 			{/if}
 			{#if status === 'neu' || faellig}
 				<button class="btn klein primaer" onclick={erledigt}>
-					{g.rhythmus === 'einmalig' ? 'Erledigt' : 'Heute erledigt'}
+					{ERLEDIGT_LABEL[g.rhythmus]}
 				</button>
 			{/if}
 			{#if status === 'teilgenommen'}

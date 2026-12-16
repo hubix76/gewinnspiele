@@ -1,7 +1,7 @@
 export type Status = 'neu' | 'teilgenommen' | 'gewonnen' | 'verloren' | 'abgelaufen' | 'ignoriert';
 export type Kategorie = 'technik' | 'reise' | 'geld' | 'haushalt' | 'auto' | 'sonstiges';
 export type Art = 'formular' | 'quiz' | 'kassenbon' | 'social' | 'sonstiges';
-export type Rhythmus = 'einmalig' | 'taeglich' | 'woechentlich';
+export type Rhythmus = 'einmalig' | 'taeglich' | 'woechentlich' | 'monatlich';
 export type Aufwand = 'gering' | 'mittel' | 'hoch';
 export type GewinnSchritt = 'benachrichtigt' | 'bestaetigt' | 'erhalten';
 
@@ -101,7 +101,16 @@ export const ART_LABEL: Record<Art, string> = {
 export const RHYTHMUS_LABEL: Record<Rhythmus, string> = {
 	einmalig: 'Einmalig',
 	taeglich: 'Täglich',
-	woechentlich: 'Wöchentlich'
+	woechentlich: 'Wöchentlich',
+	monatlich: 'Monatlich'
+};
+
+/** Beschriftung fuer "erledigt" je nach Rhythmus */
+export const ERLEDIGT_LABEL: Record<Rhythmus, string> = {
+	einmalig: 'Erledigt',
+	taeglich: 'Heute erledigt',
+	woechentlich: 'Diese Woche erledigt',
+	monatlich: 'Diesen Monat erledigt'
 };
 
 export const AUFWAND_LABEL: Record<Aufwand, string> = {
@@ -176,12 +185,14 @@ export function effektiverStatus(g: Gewinnspiel): Status {
 	return g.status;
 }
 
-/** Wiederholbare Gewinnspiele, bei denen heute (bzw. diese Woche) noch keine Teilnahme war */
+/** Wiederholbare Gewinnspiele, bei denen heute (bzw. diese Woche, diesen Monat) noch keine Teilnahme war */
 export function heuteFaellig(g: Gewinnspiel): boolean {
 	if (g.rhythmus === 'einmalig') return false;
 	if (!(g.status === 'neu' || g.status === 'teilgenommen')) return false;
 	if (istAbgelaufen(g)) return false;
 	if (!g.zuletzt_teilgenommen) return true;
+	// monatlich: neue Teilnahme ab dem Monatsersten (die Verlosung ist jeweils am Monatsende)
+	if (g.rhythmus === 'monatlich') return g.zuletzt_teilgenommen.slice(0, 7) < heute().slice(0, 7);
 	const seit = -(tageBis(g.zuletzt_teilgenommen) ?? 0);
 	return g.rhythmus === 'taeglich' ? seit >= 1 : seit >= 7;
 }

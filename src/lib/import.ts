@@ -112,6 +112,11 @@ export function importAuswerten(roh: string, vorhanden: Gewinnspiel[]): ImportEr
 			if (anz > 0 && Math.round(anz) !== alt.anzahl_gewinne) felder.anzahl_gewinne = Math.round(anz);
 			const q = text(o.quelle);
 			if (q && q !== alt.quelle) felder.quelle = q;
+			// Rhythmus nur aendern, wenn er ausdruecklich angegeben ist
+			if (o.rhythmus) {
+				const r = enumWert<Rhythmus>(o.rhythmus, RHYTHMUS_LABEL, alt.rhythmus);
+				if (r !== alt.rhythmus) felder.rhythmus = r;
+			}
 			if (Object.keys(felder).length) ergebnis.aktualisieren.push({ id: alt.id, titel, felder });
 			else ergebnis.doppelt.push({ titel, grund: 'schon vorhanden' });
 			links.add(nl);
