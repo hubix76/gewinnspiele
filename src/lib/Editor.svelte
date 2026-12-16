@@ -4,12 +4,15 @@
 	import { aliasFuer } from './alias.ts';
 	import { store } from './store.svelte.ts';
 	import { untrack } from 'svelte';
+	import { vorschauHolen } from './vorschau-holen.ts';
+	import { demoModus } from './store.svelte.ts';
 
 	let {
 		vorlage,
 		startwerte = {},
+		auslesen = false,
 		onClose
-	}: { vorlage: Gewinnspiel | null; startwerte?: Partial<Entwurf>; onClose: () => void } = $props();
+	}: { vorlage: Gewinnspiel | null; startwerte?: Partial<Entwurf>; auslesen?: boolean; onClose: () => void } = $props();
 
 	function leer(): Entwurf {
 		return {
@@ -40,6 +43,55 @@
 
 	$effect(() => {
 		dialog.showModal();
+	});
+
+	// ---------- Angaben aus der Gewinnspielseite auslesen ----------
+	const anfang: Entwurf = { ...e };
+	let liest = $state(false);
+	let lesHinweis = $state<string | null>(null);
+
+	/** Nur Felder fuellen, die noch leer sind oder seit dem Oeffnen nicht geaendert wurden */
+	function frei<K extends keyof Entwurf>(k: K): boolean {
+		const v = e[k];
+		const leerWert = v === null || v === undefined || v === '' || (k === 'kategorie' && v === 'sonstiges') || (k === 'art' && v === 'formular') || (k === 'rhythmus' && v === 'einmalig') || (k === 'werbung_pflicht' && v === false);
+		return leerWert || v === anfang[k];
+	}
+
+	async function ausLinkFuellen() {
+		if (!e.link || liest) return;
+		if (demoModus) {
+			lesHinweis = 'Im Demo-Modus nicht verfügbar.';
+			return;
+		}
+		liest = true;
+		lesHinweis = null;
+		const r = await vorschauHolen(e.link);
+		liest = false;
+		if ('fehler' in r) {
+			lesHinweis = `Konnte die Seite nicht auslesen (${r.fehler}). Bitte von Hand ausfüllen.`;
+			return;
+		}
+		const v = r.vorschau;
+		let n = 0;
+		for (const k of Object.keys(v) as (keyof typeof v)[]) {
+			const wert = v[k];
+			if (wert === undefined || wert === null) continue;
+			if (k === 'notiz') {
+				e.notiz = e.notiz ? `${e.notiz}\n${wert}` : (wert as string);
+				n++;
+				continue;
+			}
+			if (frei(k)) {
+				(e as Record<string, unknown>)[k] = wert;
+				n++;
+			}
+		}
+		if (r.link && r.link !== e.link) e.link = r.link;
+		lesHinweis = n ? `✨ ${n} Angaben von der Seite übernommen. Bitte kurz prüfen.` : 'Auf der Seite nichts Brauchbares gefunden.';
+	}
+
+	$effect(() => {
+		if (untrack(() => auslesen && !vorlage && e.link)) untrack(ausLinkFuellen);
 	});
 
 	// Alias automatisch aus dem Veranstalter ableiten, solange er nicht von Hand geaendert wurde
@@ -78,6 +130,14 @@
 			<label class="feld">Link zum Gewinnspiel
 				<input type="url" bind:value={e.link} placeholder="https://" inputmode="url" />
 			</label>
+			{#if e.link}
+				<div class="auslesen">
+					<button type="button" class="btn klein" onclick={ausLinkFuellen} disabled={liest}>
+						{liest ? 'Lese Seite aus …' : '✨ Aus Link ausfüllen'}
+					</button>
+					{#if lesHinweis}<span class="les-hinweis">{lesHinweis}</span>{/if}
+				</div>
+			{/if}
 			<label class="feld">Titel *
 				<input bind:value={e.titel} required placeholder="z. B. Kaffeevollautomat gewinnen" />
 			</label>
@@ -182,6 +242,17 @@
 </dialog>
 
 <style>
+	.auslesen {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-wrap: wrap;
+		margin-top: -4px;
+	}
+	.les-hinweis {
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
 	dialog {
 		padding: 0;
 		border: 0;

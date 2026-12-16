@@ -40,7 +40,7 @@
 
 	let f = $state({ ...standard });
 	let filterOffen = $state(false);
-	let editor = $state<{ vorlage: Gewinnspiel | null; startwerte?: Partial<Entwurf> } | null>(null);
+	let editor = $state<{ vorlage: Gewinnspiel | null; startwerte?: Partial<Entwurf>; auslesen?: boolean } | null>(null);
 	let importOffen = $state(false);
 
 	onMount(() => {
@@ -94,7 +94,7 @@
 		if (!titel) titel = text.replace(link, '').trim();
 		history.replaceState(null, '', location.pathname);
 		const vorhanden = store.liste.find((g) => g.link === link);
-		editor = vorhanden ? { vorlage: vorhanden } : { vorlage: null, startwerte: { link, titel } };
+		editor = vorhanden ? { vorlage: vorhanden } : { vorlage: null, startwerte: { link, titel }, auslesen: true };
 	}
 
 	let glocke = $state<'an' | 'aus' | 'blockiert' | 'nicht-moeglich'>('aus');
@@ -467,7 +467,7 @@
 	{/if}
 
 	{#if editor}
-		<Editor vorlage={editor.vorlage} startwerte={editor.startwerte} onClose={() => (editor = null)} />
+		<Editor vorlage={editor.vorlage} startwerte={editor.startwerte} auslesen={editor.auslesen} onClose={() => (editor = null)} />
 	{/if}
 </div>
 
