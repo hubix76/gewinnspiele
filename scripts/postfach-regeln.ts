@@ -147,3 +147,100 @@ export function abmeldeLinkImText(html: string, text: string): string | null {
 		links.find((l) => /unsubscribe|abmeld|abbestell|optout|opt-out/i.test(l.url) && /^https?:/i.test(l.url));
 	return treffer?.url ?? null;
 }
+
+// ---------- Gewinnspiel-Hinweise in Newslettern ----------
+
+export interface Hinweis {
+	url: string;
+	linkText: string;
+	/** Text rund um den Link (fuer Frist und Reise-Bezug) */
+	umfeld: string;
+	einsendeschluss: string | null;
+	reise: boolean;
+}
+
+const HINWEIS_TEXT = /gewinnspiel|verlos|zu gewinnen|jetzt gewinnen|gewinnen sie|gewinne (?:eine?n?|\d)|mitmachen und gewinnen|adventskalender|adventkalender|preisausschreiben|gewinnchance/iu;
+const HINWEIS_URL = /gewinnspiel|verlosung|adventskalender|adventkalender|giveaway|gewinnen|preisausschreiben|competition|sweepstake/i;
+const KEIN_HINWEIS = /teilnahmebedingung|datenschutz|impressum|abmeld|abbestell|unsubscribe|gewinner(?:innen)?\b|privacy|agb|mailto:|facebook\.com|instagram\.com|tiktok\.com|youtube\.com|pinterest\./iu;
+export const REISE_BEZUG = /\b(?:hotel|resort|übernachtung|nächte|nacht für|urlaub|reise|kurzurlaub|wellness|ferien|kreuzfahrt|flug|aufenthalt|auszeit|chalet|suite)\w*/iu;
+
+const MONATE: Record<string, number> = {
+	januar: 1, jänner: 1, februar: 2, märz: 3, april: 4, mai: 5, juni: 6, juli: 7,
+	august: 8, september: 9, oktober: 10, november: 11, dezember: 12
+};
+
+/** Alle Fristen im Text ("bis 31.12.2026", "Teilnahmeschluss: 6. Januar", "bis zum 24.12.") als YYYY-MM-DD, in Textreihenfolge */
+export function fristenFinden(text: string, heute = new Date()): string[] {
+	const vor = /(?:bis(?: zum| einschließlich)?|teilnahmeschluss|einsendeschluss|endet am|läuft bis|deadline)[:\s]*/iu.source;
+	const jahrDazu = (t: number, m: number, j?: string) => {
+		if (m < 1 || m > 12 || t < 1 || t > 31) return null;
+		let jahr = j ? Number(j.length === 2 ? '20' + j : j) : heute.getFullYear();
+		if (!j && new Date(jahr, m - 1, t) < new Date(heute.getFullYear(), heute.getMonth(), heute.getDate())) jahr++;
+		return `${jahr}-${String(m).padStart(2, '0')}-${String(t).padStart(2, '0')}`;
+	};
+	const treffer: { pos: number; datum: string | null }[] = [];
+	for (const z of text.matchAll(new RegExp(vor + String.raw`(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}|\d{2})\b)?`, 'giu')))
+		treffer.push({ pos: z.index ?? 0, datum: jahrDazu(Number(z[1]), Number(z[2]), z[3]) });
+	for (const w of text.matchAll(new RegExp(vor + String.raw`(\d{1,2})\.\s?(januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)(?:\s(\d{4}))?`, 'giu')))
+		treffer.push({ pos: w.index ?? 0, datum: jahrDazu(Number(w[1]), MONATE[w[2].toLowerCase()], w[3]) });
+	return treffer.sort((a, b) => a.pos - b.pos).map((t) => t.datum).filter((d): d is string => !!d);
+}
+
+export function fristFinden(text: string, heute = new Date()): string | null {
+	return fristenFinden(text, heute)[0] ?? null;
+}
+
+const ohneTags = (s: string) =>
+	s.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+/** Links auf Gewinnspiele in einem Newsletter finden (hoechstens 3 je Mail) */
+export function gewinnspielHinweise(html: string, text: string): Hinweis[] {
+	const gefunden: Hinweis[] = [];
+	const gesehen = new Set<string>();
+	const quellen: { url: string; linkText: string; vorher: string; nachher: string }[] = [];
+	for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+		const i = m.index ?? 0;
+		quellen.push({
+			url: m[1].replace(/&amp;/g, '&').trim(),
+			linkText: ohneTags(m[2]),
+			vorher: ohneTags(html.slice(Math.max(0, i - 3000), i)).slice(-400),
+			nachher: ohneTags(html.slice(i + m[0].length, i + m[0].length + 1500)).slice(0, 150)
+		});
+	}
+	if (!html) {
+		for (const m of text.matchAll(/https?:\/\/[^\s<>")\]]+/g)) {
+			const i = m.index ?? 0;
+			quellen.push({ url: m[0], linkText: '', vorher: text.slice(Math.max(0, i - 400), i).replace(/\s+/g, ' '), nachher: text.slice(i + m[0].length, i + m[0].length + 150).replace(/\s+/g, ' ') });
+		}
+	}
+	for (const q of quellen) {
+		if (!/^https?:\/\//i.test(q.url) || KEIN_HINWEIS.test(q.url + ' ' + q.linkText)) continue;
+		// Linktext oder Adresse muss klar aufs Gewinnspiel zeigen; Umfeld allein reicht nur bei "Jetzt teilnehmen"-Knöpfen
+		const naheText = `${q.vorher} ${q.linkText} ${q.nachher}`;
+		const knopf = /^(?:jetzt |hier )?(?:teilnehmen|mitmachen|mitspielen|zum gewinnspiel|türchen öffnen|gewinnen)\b/iu.test(q.linkText);
+		if (!HINWEIS_TEXT.test(q.linkText) && !HINWEIS_URL.test(q.url) && !(knopf && HINWEIS_TEXT.test(naheText))) continue;
+		if (gesehen.has(q.url)) continue;
+		gesehen.add(q.url);
+		gefunden.push({
+			url: q.url,
+			linkText: q.linkText,
+			umfeld: naheText,
+			// Frist moeglichst nah am Link: kurz davor, kurz danach, dann weiter davor
+			einsendeschluss: fristenFinden(q.vorher.slice(-80)).at(-1) ?? fristFinden(q.nachher) ?? fristenFinden(q.vorher).at(-1) ?? null,
+			reise: REISE_BEZUG.test(q.linkText + ' ' + naheText)
+		});
+		if (gefunden.length >= 3) break;
+	}
+	return gefunden;
+}
+
+/** Adresse fuer Dublettenvergleich: ohne Protokoll, www, Parameter, Anker, Schraegstrich am Ende */
+export function linkSchluessel(url: string | null | undefined): string {
+	if (!url) return '';
+	try {
+		const u = new URL(url);
+		return (u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '')).toLowerCase();
+	} catch {
+		return url.toLowerCase();
+	}
+}

@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
-import { abmeldeLinkImText, abmeldung, bewerten } from './postfach-regeln.ts';
+import { abmeldeLinkImText, abmeldung, bewerten, gewinnspielHinweise, linkSchluessel } from './postfach-regeln.ts';
 import { mailSenden } from './mail-senden.ts';
 
 const log = (z: string) => {
@@ -51,6 +51,62 @@ const neueTreffer: { betreff: string; titel: string | null; verdacht: string | n
 const neueBestaetigungen: { betreff: string; titel: string | null; link: string | null }[] = [];
 const absagen: string[] = [];
 let newsletterNeu = 0;
+const neueHinweise: { titel: string; von: string; link: string; frist: string | null }[] = [];
+const andereHinweise: string[] = [];
+const bekannteLinks = new Set((liste ?? []).map((g: Gewinnspiel) => linkSchluessel(g.link)).filter(Boolean));
+
+/** Tracking-Links aus Newslettern aufloesen, damit die echte Gewinnspielseite gespeichert wird */
+async function zielAdresse(url: string): Promise<string> {
+	try {
+		const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'Mozilla/5.0 (Gewinnspiel-Merkliste)' } });
+		await res.body?.cancel();
+		return res.url || url;
+	} catch {
+		return url;
+	}
+}
+
+/** Gewinnspiel-Hinweise aus einem Newsletter als neue Eintraege anlegen (nur Reise, ohne Dubletten) */
+async function hinweiseAuswerten(
+	html: string,
+	text: string,
+	von: { address?: string; name?: string } | undefined,
+	betreff: string,
+	datum: Date | undefined
+) {
+	for (const h of gewinnspielHinweise(html, text)) {
+		const ziel = await zielAdresse(h.url);
+		const schluessel = linkSchluessel(ziel);
+		if (!schluessel || bekannteLinks.has(schluessel)) continue;
+		bekannteLinks.add(schluessel);
+		const absender = von?.name?.trim() || hauptdomain(von?.address ?? '') || 'Newsletter';
+		if (!h.reise) {
+			andereHinweise.push(`${h.linkText || betreff} (${absender})`);
+			continue;
+		}
+		if (h.einsendeschluss && h.einsendeschluss < new Date().toISOString().slice(0, 10)) continue;
+		const generisch = /^(?:jetzt |hier )?(?:teilnehmen|mitmachen|mitspielen|zum gewinnspiel|mehr|hier|klicken|gewinnen)\b/iu.test(h.linkText);
+		const titel = (h.linkText.length >= 12 && !generisch ? h.linkText : betreff || 'Gewinnspiel aus Newsletter').slice(0, 120);
+		let host = '';
+		try { host = new URL(ziel).hostname.replace(/^www\./, ''); } catch { /* egal */ }
+		const tag = (datum ?? new Date()).toLocaleDateString('de-DE');
+		const { error: e } = await db.from('gewinnspiele').insert({
+			user_id: userId,
+			titel,
+			veranstalter: absender.slice(0, 80),
+			preis: null,
+			kategorie: 'reise',
+			art: 'formular',
+			rhythmus: 'einmalig',
+			link: ziel,
+			quelle: host || null,
+			einsendeschluss: h.einsendeschluss,
+			notiz: `📰 Hinweis aus dem Newsletter von ${absender} (${tag}, „${betreff.slice(0, 80)}“). Preis, Frist und Bedingungen bitte auf der Seite prüfen.`
+		});
+		if (e) log('Fehler beim Anlegen eines Hinweises: ' + e.message);
+		else neueHinweise.push({ titel, von: absender, link: ziel, frist: h.einsendeschluss });
+	}
+}
 
 /** "news.trendtours.com" -> "trendtours.com" (grob, reicht fuer Absender-Gruppierung) */
 function hauptdomain(adresse: string): string {
@@ -131,6 +187,12 @@ for (const pfad of ordner) {
 			const ersatz = b.bestaetigung ? null : abmeldeLinkImText(typeof mail.html === 'string' ? mail.html : '', mail.text ?? '');
 			await newsletterMerken(von, mail.headers.get('list-unsubscribe'), b.alias, b.gewinnspiel?.id ?? null, mail.date, ersatz);
 
+			// Newsletter (keine Gewinn-, Bestaetigungs- oder Absage-Mail): nach Gewinnspiel-Hinweisen suchen
+			const istNewsletter = !!(mail.headers.get('list-unsubscribe') || ersatz);
+			if (istNewsletter && !b.gewinn && !b.bestaetigung && !b.absage) {
+				await hinweiseAuswerten(typeof mail.html === 'string' ? mail.html : '', mail.text ?? '', von, mail.subject ?? '', mail.date);
+			}
+
 			if (b.absage && b.gewinnspiel && ['neu', 'teilgenommen'].includes(b.gewinnspiel.status)) {
 				const { error: e3 } = await db
 					.from('gewinnspiele')
@@ -178,6 +240,9 @@ await client.logout();
 
 log(`${geprueft} Mails geprüft (${ordner.join(', ')}), ${neueTreffer.length} neue mögliche Gewinnbenachrichtigungen.`);
 log(`${neueBestaetigungen.length} neue Bestätigungs-Mails, ${newsletterNeu} neue Newsletter-Absender.`);
+log(`${neueHinweise.length} neue Gewinnspiel-Hinweise aus Newslettern (Reise), ${andereHinweise.length} andere übersprungen.`);
+neueHinweise.forEach((h) => log(`- 📰 ${h.titel} (${h.von})${h.frist ? ' bis ' + h.frist : ''}: ${h.link}`));
+andereHinweise.forEach((t) => log(`- ⏭️ kein Reise-Bezug: ${t}`));
 absagen.forEach((t) => log(`- ❌ Absage erkannt, auf „Nicht gewonnen“ gesetzt: ${t}`));
 neueBestaetigungen.forEach((t) => log(`- 📩 ${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.link ? '' : ' (kein Link gefunden)'}`));
 neueTreffer.forEach((t) => log(`- ${t.verdacht ? '⚠️ ' : '🏆 '}${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`));
@@ -208,6 +273,22 @@ if (neueBestaetigungen.length) {
 			[
 				'Diese Gewinnspiele zählen erst, wenn du den Link in der Bestätigungs-Mail anklickst:',
 				...neueBestaetigungen.map((t) => `📩 ${t.titel ?? t.betreff}${t.link ? ': ' + t.link : ''}`)
+			],
+			'/'
+		);
+		if (ergebnis) log('Gesendet: ' + ergebnis);
+	} catch (err) {
+		log('E-Mail fehlgeschlagen: ' + String((err as Error).message));
+	}
+}
+
+if (neueHinweise.length) {
+	try {
+		const ergebnis = await mailSenden(
+			`📰 ${neueHinweise.length} neue${neueHinweise.length > 1 ? '' : 's'} Gewinnspiel${neueHinweise.length > 1 ? 'e' : ''} aus Newslettern`,
+			[
+				'In deinen Newslettern wurde auf diese Reise-Gewinnspiele hingewiesen. Sie stehen jetzt in der App (Details bitte auf der Seite prüfen):',
+				...neueHinweise.map((h) => `📰 ${h.titel} (${h.von})${h.frist ? ', bis ' + h.frist.split('-').reverse().join('.') : ''}: ${h.link}`)
 			],
 			'/'
 		);
