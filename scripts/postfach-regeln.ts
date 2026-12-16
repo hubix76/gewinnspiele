@@ -161,7 +161,7 @@ export interface Hinweis {
 
 const HINWEIS_TEXT = /gewinnspiel|verlos|zu gewinnen|jetzt gewinnen|gewinnen sie|gewinne (?:eine?n?|\d)|mitmachen und gewinnen|adventskalender|adventkalender|preisausschreiben|gewinnchance/iu;
 const HINWEIS_URL = /gewinnspiel|verlosung|adventskalender|adventkalender|giveaway|gewinnen|preisausschreiben|competition|sweepstake/i;
-const KEIN_HINWEIS = /teilnahmebedingung|datenschutz|impressum|abmeld|abbestell|unsubscribe|gewinner(?:innen)?\b|privacy|agb|mailto:|facebook\.com|instagram\.com|tiktok\.com|youtube\.com|pinterest\./iu;
+export const KEIN_HINWEIS = /preferences|einstellungen|profil|manage|subscription|teilnahmebedingung|datenschutz|impressum|abmeld|abbestell|unsubscribe|gewinner(?:innen)?\b|privacy|agb|mailto:|facebook\.com|instagram\.com|tiktok\.com|youtube\.com|pinterest\./iu;
 export const REISE_BEZUG = /\b(?:hotel|resort|übernachtung|nächte|nacht für|urlaub|reise|kurzurlaub|wellness|ferien|kreuzfahrt|flug|aufenthalt|auszeit|chalet|suite)\w*/iu;
 
 const MONATE: Record<string, number> = {
@@ -242,5 +242,17 @@ export function linkSchluessel(url: string | null | undefined): string {
 		return (u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '')).toLowerCase();
 	} catch {
 		return url.toLowerCase();
+	}
+}
+
+/** Tracking-Parameter (utm_, Hubspot, Bloomreach ...) aus einer Adresse entfernen */
+export function ohneTracking(url: string): string {
+	try {
+		const u = new URL(url);
+		for (const k of [...u.searchParams.keys()])
+			if (/^(?:utm_|_hs|hsenc|hsmi|xnpe_|mc_|fbclid|gclid|ecid|sc_|trk|cmp|wt_)/i.test(k)) u.searchParams.delete(k);
+		return u.toString();
+	} catch {
+		return url;
 	}
 }

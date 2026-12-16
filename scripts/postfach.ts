@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
-import { abmeldeLinkImText, abmeldung, bewerten, gewinnspielHinweise, linkSchluessel, REISE_BEZUG } from './postfach-regeln.ts';
+import { abmeldeLinkImText, abmeldung, bewerten, gewinnspielHinweise, linkSchluessel, REISE_BEZUG, KEIN_HINWEIS, ohneTracking } from './postfach-regeln.ts';
 import { mailSenden } from './mail-senden.ts';
 
 const log = (z: string) => {
@@ -83,7 +83,8 @@ async function hinweiseAuswerten(
 	datum: Date | undefined
 ) {
 	for (const h of gewinnspielHinweise(html, text)) {
-		const ziel = await zielAdresse(h.url);
+		const ziel = ohneTracking(await zielAdresse(h.url));
+		if (KEIN_HINWEIS.test(ziel)) continue;
 		const schluessel = linkSchluessel(ziel);
 		if (!schluessel || bekannteLinks.has(schluessel)) continue;
 		bekannteLinks.add(schluessel);
@@ -163,6 +164,14 @@ async function newsletterMerken(
 		})
 		.eq('id', alt.id);
 }
+// Aufraeumen: frueher irrtuemlich angelegte Newsletter-Hinweise (z. B. Einstellungs-Seiten) entfernen
+for (const g of (liste ?? []) as Gewinnspiel[]) {
+	if (g.notiz?.startsWith('📰') && g.status === 'neu' && g.link && KEIN_HINWEIS.test(g.link)) {
+		const { error: e } = await db.from('gewinnspiele').delete().eq('id', g.id).eq('user_id', userId);
+		if (!e) log(`- 🧹 Fehlerhaften Hinweis entfernt: ${g.titel}`);
+	}
+}
+
 let geprueft = 0;
 
 for (const pfad of ordner) {
