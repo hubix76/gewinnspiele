@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
-import { abmeldeLinkImText, abmeldung, bewerten, gewinnspielHinweise, linkSchluessel, REISE_BEZUG, KEIN_HINWEIS, ohneTracking } from './postfach-regeln.ts';
+import { abmeldeLinkImText, abmeldung, bestaetigungPruefen, bewerten, gewinnspielHinweise, linkSchluessel, REISE_BEZUG, KEIN_HINWEIS, ohneTracking } from './postfach-regeln.ts';
 import { mailSenden } from './mail-senden.ts';
 
 const log = (z: string) => {
@@ -49,6 +49,8 @@ const seit = new Date(Date.now() - Number(env.TAGE || 3) * 86400000);
 const ordner = (await client.list()).map((m) => m.path).filter((p) => /^(inbox|spam|junk)$/i.test(p.split(/[./]/).pop() ?? ''));
 const neueTreffer: { betreff: string; titel: string | null; verdacht: string | null }[] = [];
 const neueBestaetigungen: { betreff: string; titel: string | null; link: string | null }[] = [];
+const bestaetigungIgnoriert: string[] = [];
+const fremdeAbsender: string[] = [];
 const absagen: string[] = [];
 let newsletterNeu = 0;
 const neueHinweise: { titel: string; von: string; link: string; frist: string | null }[] = [];
@@ -225,6 +227,21 @@ for (const pfad of ordner) {
 
 			if (!b.gewinn && !b.bestaetigung) continue;
 
+			// Bestaetigungen nur fuer eigene Teilnahmen, fremde Absender als Warnung
+			let fremd: string | null = null;
+			if (b.bestaetigung) {
+				const p = bestaetigungPruefen(b, (von?.address ?? '').toLowerCase(), von?.name ?? '');
+				if (p.ergebnis === 'ignorieren') {
+					bestaetigungIgnoriert.push(`${mail.subject ?? ''} (${p.grund})`);
+					continue;
+				}
+				b.gewinnspiel = p.gewinnspiel;
+				if (p.ergebnis === 'fremd') {
+					fremd = p.grund;
+					b.bestaetigungsLink = null;
+				}
+			}
+
 			const messageId = mail.messageId ?? `${pfad}:${msg.uid}`;
 			const { data: neu, error: e2 } = await db
 				.from('mail_treffer')
@@ -238,7 +255,7 @@ for (const pfad of ordner) {
 						betreff: mail.subject ?? null,
 						auszug: (mail.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400),
 						empfangen_am: mail.date?.toISOString() ?? null,
-						verdacht: b.gewinn ? b.verdacht : null,
+						verdacht: b.gewinn ? b.verdacht : fremd,
 						erledigt: alsErledigt,
 						...(b.bestaetigung ? { art: 'bestaetigung', link: b.bestaetigungsLink } : {})
 					},
@@ -246,6 +263,7 @@ for (const pfad of ordner) {
 				)
 				.select();
 			if (e2) log('Fehler beim Speichern: ' + e2.message);
+			else if (neu?.length && fremd) fremdeAbsender.push(`${mail.subject ?? ''} von ${von?.address ?? '?'} an ${b.alias}`);
 			else if (neu?.length && b.bestaetigung)
 				neueBestaetigungen.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, link: b.bestaetigungsLink });
 			else if (neu?.length) neueTreffer.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, verdacht: b.verdacht });
@@ -262,6 +280,8 @@ log(`${neueHinweise.length} neue Gewinnspiel-Hinweise aus Newslettern (Reise), $
 neueHinweise.forEach((h) => log(`- 📰 ${h.titel} (${h.von})${h.frist ? ' bis ' + h.frist : ''}: ${h.link}`));
 andereHinweise.forEach((t) => log(`- ⏭️ kein Reise-Bezug: ${t}`));
 absagen.forEach((t) => log(`- ❌ Absage erkannt, auf „Nicht gewonnen“ gesetzt: ${t}`));
+fremdeAbsender.forEach((t) => log(`- ⚠️ Fremder Absender an Alias: ${t}`));
+bestaetigungIgnoriert.forEach((t) => log(`- ⏭️ Bestätigung übersprungen: ${t}`));
 neueBestaetigungen.forEach((t) => log(`- 📩 ${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.link ? '' : ' (kein Link gefunden)'}`));
 neueTreffer.forEach((t) => log(`- ${t.verdacht ? '⚠️ ' : '🏆 '}${t.betreff}${t.titel ? ` (${t.titel})` : ''}${t.verdacht ? `: ${t.verdacht}` : ''}`));
 
@@ -291,6 +311,22 @@ if (neueBestaetigungen.length) {
 			[
 				'Diese Gewinnspiele zählen erst, wenn du den Link in der Bestätigungs-Mail anklickst:',
 				...neueBestaetigungen.map((t) => `📩 ${t.titel ?? t.betreff}${t.link ? ': ' + t.link : ''}`)
+			],
+			'/'
+		);
+		if (ergebnis) log('Gesendet: ' + ergebnis);
+	} catch (err) {
+		log('E-Mail fehlgeschlagen: ' + String((err as Error).message));
+	}
+}
+
+if (fremdeAbsender.length) {
+	try {
+		const ergebnis = await mailSenden(
+			`⚠️ Fremde Firma schreibt an deinen Alias`,
+			[
+				'Diese Bestätigungs-Mails kommen nicht vom Veranstalter des Gewinnspiels. Deine Alias-Adresse wurde vermutlich weitergegeben oder woanders eingetragen. Bitte NICHT bestätigen:',
+				...fremdeAbsender.map((t) => `⚠️ ${t}`)
 			],
 			'/'
 		);

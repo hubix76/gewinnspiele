@@ -48,6 +48,8 @@ export interface Bewertung {
 	verdacht: string | null;
 	gewinnspiel: Gewinnspiel | null;
 	alias: string | null;
+	/** Gewinnspiel, dem der Empfaenger-Alias gehoert (nur ueber den Alias, nicht ueber den Absender) */
+	aliasGewinnspiel: Gewinnspiel | null;
 }
 
 // Starke Signale fuer eine echte Benachrichtigung (Vergangenheit/Ergebnis, nicht Werbung "jetzt gewinnen")
@@ -121,7 +123,60 @@ export function bewerten(mail: Mail, liste: Gewinnspiel[], aliasDomain: string):
 	const absageStark =
 		!gewinn && !!gewinnspiel && GEWINNSPIEL_BEZUG.test(inhalt) && ABSAGE_STARK.some((r) => r.test(inhalt));
 
-	return { gewinn, absage: absageStark, bestaetigung, bestaetigungsLink: link, verdacht, gewinnspiel, alias };
+	return { gewinn, absage: absageStark, bestaetigung, bestaetigungsLink: link, verdacht, gewinnspiel, alias, aliasGewinnspiel: nachAlias ?? null };
+}
+
+/** Registrierbare Domain ("news.hotel-xy.de" -> "hotel-xy.de") */
+export function domainKern(host: string): string {
+	const teile = host.toLowerCase().replace(/^www\./, '').split('.');
+	const zweistufig = /^(co|com|org|net)\.[a-z]{2}$/.test(teile.slice(-2).join('.'));
+	return teile.slice(zweistufig ? -3 : -2).join('.');
+}
+
+const hostVon = (url: string | null | undefined) => {
+	try {
+		return url ? domainKern(new URL(url.startsWith('http') ? url : 'https://' + url).hostname) : '';
+	} catch {
+		return '';
+	}
+};
+
+export type BestaetigungsPruefung =
+	| { ergebnis: 'ok'; gewinnspiel: Gewinnspiel }
+	| { ergebnis: 'fremd'; gewinnspiel: Gewinnspiel; grund: string }
+	| { ergebnis: 'ignorieren'; grund: string };
+
+/**
+ * Bestaetigungs-Mails nur durchlassen, wenn
+ * 1. sie an den Alias eines Gewinnspiels aus der App gehen,
+ * 2. du dort laut App teilgenommen hast und
+ * 3. Absender oder Bestaetigungslink zum Veranstalter passen.
+ * Passt 1+2, aber nicht 3, schreibt eine fremde Firma an den Alias: Warnung statt Bestaetigen.
+ */
+export function bestaetigungPruefen(
+	b: Bewertung,
+	absender: string,
+	absenderName: string
+): BestaetigungsPruefung {
+	const g = b.aliasGewinnspiel;
+	if (!b.alias) return { ergebnis: 'ignorieren', grund: 'nicht an einen Gewinnspiel-Alias' };
+	if (!g) return { ergebnis: 'ignorieren', grund: `an ${b.alias}, dazu gibt es kein Gewinnspiel in der App` };
+	const teilgenommen = ['teilgenommen', 'gewonnen', 'verloren'].includes(g.status) || !!g.zuletzt_teilgenommen;
+	if (!teilgenommen) return { ergebnis: 'ignorieren', grund: `„${g.titel}“ ist in der App noch nicht als teilgenommen markiert` };
+
+	const absDomain = domainKern(absender.split('@')[1] ?? '');
+	const s = slug(g.veranstalter);
+	const veranstalterDomains = new Set([hostVon(g.link), hostVon(g.quelle)].filter(Boolean));
+	const passt =
+		veranstalterDomains.has(absDomain) ||
+		(s.length >= 4 && (absDomain.replace(/[^a-z0-9]/g, '').includes(s) || slug(absenderName).includes(s))) ||
+		(!!b.bestaetigungsLink && veranstalterDomains.has(hostVon(b.bestaetigungsLink)));
+	if (passt) return { ergebnis: 'ok', gewinnspiel: g };
+	return {
+		ergebnis: 'fremd',
+		gewinnspiel: g,
+		grund: `Absender ${absender} passt nicht zu „${g.veranstalter}“. Deine Alias-Adresse wurde vermutlich weitergegeben oder woanders eingetragen. Nicht bestätigen.`
+	};
 }
 
 /** List-Unsubscribe-Kopfzeile auswerten: Web-Link und/oder Abmelde-Adresse */

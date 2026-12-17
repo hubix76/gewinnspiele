@@ -10,6 +10,12 @@
 
 	const passend = (t: MailTreffer) => store.liste.find((g) => g.id === t.gewinnspiel_id) ?? null;
 
+	/** Bestaetigungen nur fuer Gewinnspiele, bei denen du laut App teilgenommen hast */
+	const teilgenommen = (g: Gewinnspiel | null) =>
+		!!g && (['teilgenommen', 'gewonnen', 'verloren'].includes(g.status) || !!g.zuletzt_teilgenommen);
+	let bestaetigungen = $derived(store.treffer.filter((t) => t.art === 'bestaetigung' && !t.verdacht && teilgenommen(passend(t))));
+	let fremde = $derived(store.treffer.filter((t) => t.art === 'bestaetigung' && !!t.verdacht));
+
 	async function gewonnen(t: MailTreffer) {
 		const g = passend(t);
 		await store.trefferErledigt(t.id);
@@ -29,9 +35,23 @@
 	}
 </script>
 
-{#if store.treffer.length}
+{#if bestaetigungen.length || fremde.length || store.treffer.some((t) => t.art !== 'bestaetigung')}
 	<section class="postfach" aria-label="Postfach">
-		{#each store.treffer.filter((t) => t.art === 'bestaetigung') as t (t.id)}
+		{#each fremde as t (t.id)}
+			<article class="verdacht">
+				<p class="kopf">⚠️ Fremde Firma schreibt an deinen Alias</p>
+				<h3>{t.betreff}</h3>
+				<p class="meta">
+					von {t.absender}{#if t.empfangen_am}{" · "}{formatDatum(t.empfangen_am.slice(0, 10))}{/if}
+					{#if t.empfaenger}<br />an {t.empfaenger}{/if}
+				</p>
+				<p class="warnung">{t.verdacht}</p>
+				<div class="knoepfe">
+					<button class="btn klein" onclick={() => store.trefferErledigt(t.id)}>Verstanden</button>
+				</div>
+			</article>
+		{/each}
+		{#each bestaetigungen as t (t.id)}
 			{@const g = passend(t)}
 			<article class="best">
 				<p class="kopf">📩 Teilnahme noch bestätigen</p>
