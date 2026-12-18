@@ -1,0 +1,25 @@
+name: Liste durchsuchen
+
+on:
+  workflow_dispatch:
+    inputs:
+      begriff:
+        description: Suchbegriff
+        required: true
+
+jobs:
+  suchen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          IMPORT_USER_ID: ${{ secrets.IMPORT_USER_ID }}
+          BEGRIFF: ${{ inputs.begriff }}
+        run: node --experimental-strip-types scripts/suchen.ts "$BEGRIFF"
