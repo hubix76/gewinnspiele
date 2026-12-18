@@ -18,6 +18,26 @@
 	} from './model.ts';
 	import { store } from './store.svelte.ts';
 
+	/** Gewinnspiel teilen: Teilen-Menue des Handys (mit WhatsApp), sonst direkt WhatsApp */
+	async function teilen() {
+		const zeilen = [
+			`🎁 ${g.titel}`,
+			g.preis ? `Zu gewinnen: ${g.preis}` : '',
+			g.einsendeschluss ? `Mitmachen bis ${formatDatum(g.einsendeschluss)}` : '',
+			g.link ?? ''
+		].filter(Boolean);
+		const text = zeilen.join('\n');
+		if (navigator.share) {
+			try {
+				await navigator.share({ title: g.titel, text });
+				return;
+			} catch (e) {
+				if ((e as Error).name === 'AbortError') return;
+			}
+		}
+		window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+	}
+
 	let {
 		g,
 		onEdit,
@@ -161,6 +181,11 @@
 			<h3>{g.titel}</h3>
 			<p class="veranstalter">{g.veranstalter}</p>
 		</div>
+		{#if g.link}
+			<button class="mehr" onclick={teilen} aria-label="Gewinnspiel teilen">
+				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11A2.99 2.99 0 1 0 15 5c0 .24.04.47.09.7L8.04 9.81a3 3 0 1 0 0 4.38l7.12 4.16c-.05.21-.08.43-.08.65a2.92 2.92 0 1 0 2.92-2.92z"/></svg>
+			</button>
+		{/if}
 		<button class="mehr" onclick={() => onEdit(g)} aria-label="Bearbeiten">
 			<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
 		</button>
