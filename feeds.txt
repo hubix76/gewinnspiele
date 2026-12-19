@@ -2,3 +2,8 @@
 # Eine Adresse pro Zeile, Zeilen mit # werden ignoriert.
 # Google Alert: google.com/alerts -> Benachrichtigung erstellen -> Optionen: "Senden an: RSS-Feed"
 # -> Speichern -> beim Alert auf das RSS-Symbol tippen und die Adresse hier einfügen.
+https://www.google.com/alerts/feeds/00315118438531983487/11318638775380795202
+https://www.google.com/alerts/feeds/00315118438531983487/12564183301136452755
+https://www.google.com/alerts/feeds/00315118438531983487/8662062899596907006
+https://www.google.com/alerts/feeds/00315118438531983487/16634290555491817042
+https://www.google.com/alerts/feeds/00315118438531983487/5459566858590331349
