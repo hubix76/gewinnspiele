@@ -152,7 +152,7 @@ export function absenderPasst(
 	const absDomain = domainKern(absender.split('@')[1] ?? '');
 	const stamm = absDomain.split('.')[0].replace(/[^a-z0-9]/g, '');
 	const s = slug(g.veranstalter);
-	const name = slug(absenderName);
+	const name = slug(absenderName.split(/\s[-|–:]\s/)[0]);
 	const aliasLokal = (g.alias ?? '').split('@')[0].toLowerCase();
 	const texte = [s, aliasLokal, slug(g.titel), slug(g.preis ?? '')].join(' ');
 	const veranstalterDomains = new Set([hostVon(g.link), hostVon(g.quelle)].filter(Boolean));

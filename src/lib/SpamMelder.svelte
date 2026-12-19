@@ -37,9 +37,26 @@
 			const g = store.liste.find((x) => x.alias?.toLowerCase() === alias);
 			return { alias, veranstalter: g?.veranstalter ?? '', anzahl: 0, domains: [], betreffe: [], gesperrt: store.gesperrt.includes(alias) };
 		};
+		// Wer gleich nach der Teilnahme schreibt (Bestaetigung, Willkommensmail), ist der Veranstalter
+		// oder sein Versanddienst. Weitergegebene Adressen bekommen erst spaeter Post.
+		const ersteMail = new Map<string, string>();
+		for (const p of store.aliasPost) {
+			const k = `${p.alias}|${p.domain ?? '?'}`;
+			const t = p.empfangen_am ?? '';
+			if (t && (!ersteMail.has(k) || t < ersteMail.get(k)!)) ersteMail.set(k, t);
+		}
+		const direktNachTeilnahme = (alias: string, domain: string) => {
+			const erste = ersteMail.get(`${alias}|${domain}`);
+			if (!erste) return false;
+			return store.liste.some((g) => {
+				if (g.alias?.toLowerCase() !== alias || !g.zuletzt_teilgenommen) return false;
+				const tage = (new Date(erste).getTime() - new Date(g.zuletzt_teilgenommen).getTime()) / 86400000;
+				return tage >= -1 && tage <= 2;
+			});
+		};
 		for (const p of store.aliasPost) {
 			const domain = p.domain ?? '?';
-			if (ok.includes(`${p.alias}|${domain}`)) continue;
+			if (ok.includes(`${p.alias}|${domain}`) || direktNachTeilnahme(p.alias, domain)) continue;
 			const gr = map.get(p.alias) ?? neu(p.alias);
 			map.set(p.alias, gr);
 			gr.anzahl++;
