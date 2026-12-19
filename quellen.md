@@ -37,3 +37,33 @@ Neue gute Quellen hier ergänzen (eine Zeile pro Seite), tote Seiten löschen.
 - https://www.schauinsland-reisen.de/gewinnspiele | schauinsland-reisen
 - https://www.gew-ferien.de/katalog-gewinnspiel.html | GEW Ferien
 - https://www.europapark.de | Europa-Park (Gewinnspiele im News-Bereich)
+
+## Reisemessen (Gewinnspiele meist Januar bis März, online mitmachen)
+- https://www.messe-stuttgart.de/cmt/ | CMT Stuttgart (Mitte/Ende Januar), auch Gewinnspiele der Aussteller und Medienpartner
+- https://free-muenchen.de | f.re.e München (Februar), Partnerland-Aktionen
+- https://www.itb.com | ITB Berlin (März), Verlosungen der Aussteller
+- Suche „<Messe> 2027 Gewinnspiel Reise“ auch bei Medienpartnern (z. B. bike-magazin.de, promobil.de)
+
+## Regionale Medien Pfalz und Kurpfalz (wenig Konkurrenz)
+- https://www.rheinpfalz.de | DIE RHEINPFALZ (Gewinnspiele und Leserreisen)
+- https://www.wochenblatt-reporter.de/gewinnspiel | Wochenblatt Pfalz und Mannheim
+- https://www.mannheimer-morgen.de | Mannheimer Morgen (Gewinnspiele, Leserreisen)
+- https://www.swr3.de | SWR3, nur Online-Formulare (keine kostenpflichtigen Anrufe)
+- https://www.rpr1.de | RPR1, nur Online-Formulare
+- https://www.regenbogen.de | Radio Regenbogen, nur Online-Formulare
+
+## Reiseanbieter direkt (Veranstalter, Ferienhaus, Camping, Flug, Bahn)
+- https://www.rewe-reisen.de/gewinnspiel | REWE Reisen (wechselndes Hotel, Quizfrage)
+- https://www.tui.com/gewinnspiel/ | TUI
+- https://www.dertour.de | DERTOUR (Gewinnspiele oft mit Newsletter-Pflicht)
+- https://holidays.eurowings.com | Eurowings Holidays
+- https://www.condor.com/de/entdecken/aktionen-specials | Condor (oft nur mit MyCondor-Werbeeinwilligung)
+- https://www.hometogo.de | HomeToGo (Aktionen und Glücksrad)
+- https://www.novasol.de | Novasol
+- https://www.belvilla.de | Belvilla
+- https://www.berge-meer.de | Berge & Meer
+- https://www.promobil.de | promobil (Wohnmobil-Urlaube, Leserwahlen)
+- https://www.indi-reisen.com/gewinnspiel/ | indi-reisen (Woche im Reisemobil)
+- https://www.wobi.de | WOBI Wohnmobil (Gewinnspiel ohne Enddatum)
+- https://www.paulcamper.de | PaulCamper (Advent und Aktionen)
+- https://www.bahn.de | Deutsche Bahn (Familien- und Adventsaktionen)
