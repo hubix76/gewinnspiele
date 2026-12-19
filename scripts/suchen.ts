@@ -5,6 +5,13 @@ import { createClient } from '@supabase/supabase-js';
 const q = (process.argv[2] ?? '').toLowerCase().trim();
 if (!q) throw new Error('Suchbegriff fehlt');
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+if (q === 'spam') {
+	// Spam-Melder pruefen: fremde Absender pro Alias
+	const { data: p, error: e } = await db.from('alias_post').select('alias, domain, absender_name, betreff').eq('user_id', process.env.IMPORT_USER_ID!).eq('passt', false);
+	if (e) throw e;
+	for (const x of p ?? []) console.log(`- ${x.alias} <- ${x.domain} (${x.absender_name ?? ''}): ${x.betreff}`);
+	process.exit(0);
+}
 const { data, error } = await db.from('gewinnspiele').select('*').eq('user_id', process.env.IMPORT_USER_ID!);
 if (error) throw error;
 const treffer = (data ?? []).filter((g) =>
