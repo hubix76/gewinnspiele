@@ -14,10 +14,12 @@ if (q === 'spam') {
 }
 const { data, error } = await db.from('gewinnspiele').select('*').eq('user_id', process.env.IMPORT_USER_ID!);
 if (error) throw error;
+// Mehrere Begriffe mit | trennen ("rewe|europarcs")
+const begriffe = q.split('|').map((b) => b.trim()).filter(Boolean);
 const treffer = (data ?? []).filter((g) =>
 	Object.entries(g)
 		.filter(([k]) => !['alias', 'user_id', 'id'].includes(k))
-		.some(([, v]) => typeof v === 'string' && v.toLowerCase().includes(q))
+		.some(([, v]) => typeof v === 'string' && begriffe.some((b) => v.toLowerCase().includes(b)))
 );
 console.log(`${treffer.length} Treffer für "${q}" (von ${data?.length ?? 0} Einträgen):`);
 for (const g of treffer)
