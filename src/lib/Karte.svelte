@@ -104,6 +104,8 @@
 	let status = $derived(effektiverStatus(g));
 	let tage = $derived(tageBis(g.einsendeschluss));
 	let faellig = $derived(heuteFaellig(g));
+	/** Fuer den aktuellen Zeitraum schon mitgemacht (einmalig: ueberhaupt, taeglich: heute usw.) */
+	let erledigtJetzt = $derived(status === 'teilgenommen' && !faellig);
 	let kopiert = $state(false);
 
 	let fristText = $derived.by(() => {
@@ -175,7 +177,15 @@
 	onpointermove={bewegen}
 	onpointerup={hoch}
 	onpointercancel={hoch}
-	class:inaktiv={status === 'abgelaufen' || status === 'ignoriert' || status === 'verloren'} class:gewonnen={status === 'gewonnen'}>
+	class:inaktiv={status === 'abgelaufen' || status === 'ignoriert' || status === 'verloren'} class:gewonnen={status === 'gewonnen'}
+	class:erledigt={erledigtJetzt} class:wieder={faellig && status === 'teilgenommen'}>
+	{#if erledigtJetzt}
+		<div class="stand ok">
+			✓ {g.rhythmus === 'einmalig' ? 'Teilgenommen' : ERLEDIGT_LABEL[g.rhythmus]}{#if g.zuletzt_teilgenommen && g.zuletzt_teilgenommen !== heute()}<span class="am">&nbsp;am {formatDatum(g.zuletzt_teilgenommen)}</span>{/if}
+		</div>
+	{:else if faellig && status === 'teilgenommen'}
+		<div class="stand offen">🔁 {g.rhythmus === 'monatlich' ? 'Diesen Monat' : g.rhythmus === 'woechentlich' ? 'Diese Woche' : 'Heute'} noch nicht mitgemacht</div>
+	{/if}
 	<header>
 		<div class="kopf">
 			<h3>{g.titel}</h3>
@@ -209,8 +219,7 @@
 			</span>
 		{/if}
 		{#if (g.anzahl_gewinne ?? 0) > 1}<span class="tag gewinne">{g.anzahl_gewinne} Gewinne</span>{/if}
-		{#if status !== 'neu'}<span class="tag status-{status}">{STATUS_LABEL[status]}</span>{/if}
-		{#if faellig}<span class="tag faellig">{g.rhythmus === 'monatlich' ? 'wieder fällig' : 'heute fällig'}</span>{/if}
+		{#if status !== 'neu' && status !== 'teilgenommen'}<span class="tag status-{status}">{STATUS_LABEL[status]}</span>{/if}
 		{#if g.rhythmus !== 'einmalig'}<span class="tag">{RHYTHMUS_LABEL[g.rhythmus]}</span>{/if}
 		<span class="tag">{KATEGORIE_LABEL[g.kategorie]}</span>
 		<span class="tag">{ART_LABEL[g.art]}</span>
@@ -305,6 +314,34 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
+	}
+	article.erledigt {
+		border-color: var(--accent);
+		border-width: 2px;
+		background: linear-gradient(var(--accent-soft), var(--surface) 45%);
+	}
+	article.wieder {
+		border-color: var(--warn);
+		border-width: 2px;
+	}
+	.stand {
+		margin: -4px 0 10px;
+		padding: 6px 10px;
+		border-radius: 10px;
+		font-weight: 700;
+		font-size: 14px;
+	}
+	.stand.ok {
+		background: var(--accent);
+		color: var(--surface);
+	}
+	.stand.offen {
+		background: var(--warn-soft);
+		color: var(--warn);
+	}
+	.stand .am {
+		font-weight: 500;
+		opacity: 0.9;
 	}
 	article.inaktiv {
 		opacity: 0.6;
