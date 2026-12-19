@@ -1,0 +1,24 @@
+name: Google Alerts und Feeds
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  feeds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          IMPORT_USER_ID: ${{ secrets.IMPORT_USER_ID }}
+          IMAP_PASSWORT: ${{ secrets.IMAP_PASSWORT }}
+          ERINNERUNG_EMAIL: ${{ secrets.ERINNERUNG_EMAIL }}
+        run: node --experimental-strip-types scripts/feeds.ts

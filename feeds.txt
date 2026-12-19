@@ -1,0 +1,4 @@
+# Feeds für die tägliche automatische Suche (Google Alerts oder andere RSS/Atom-Feeds).
+# Eine Adresse pro Zeile, Zeilen mit # werden ignoriert.
+# Google Alert: google.com/alerts -> Benachrichtigung erstellen -> Optionen: "Senden an: RSS-Feed"
+# -> Speichern -> beim Alert auf das RSS-Symbol tippen und die Adresse hier einfügen.
