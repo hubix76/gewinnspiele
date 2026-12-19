@@ -216,7 +216,8 @@ for (const pfad of ordner) {
 			);
 			// Spam-Melder: jede Mail an einen Gewinnspiel-Alias merken, mit "passt zum Veranstalter?"
 			if (spamAktiv && b.alias && b.aliasGewinnspiel && b.alias !== imapUser.toLowerCase()) {
-				const passt = absenderPasst(b.aliasGewinnspiel, (von?.address ?? '').toLowerCase(), von?.name ?? '', b.bestaetigungsLink);
+				const mailLinks = [...String(mail.html || mail.text || '').matchAll(/https?:\/\/[^\s"'<>)]+/g)].map((m) => m[0]).slice(0, 300);
+				const passt = absenderPasst(b.aliasGewinnspiel, (von?.address ?? '').toLowerCase(), von?.name ?? '', b.bestaetigungsLink, mailLinks);
 				const { data: ap, error: eAp } = await db
 					.from('alias_post')
 					.upsert(
@@ -232,11 +233,11 @@ for (const pfad of ordner) {
 							empfangen_am: mail.date?.toISOString() ?? null,
 							passt
 						},
-						{ onConflict: 'user_id,message_id', ignoreDuplicates: true }
+						{ onConflict: 'user_id,message_id' }
 					)
-					.select('id');
+					.select('id, erstellt_am');
 				if (eAp) log('Fehler beim Spam-Melder: ' + eAp.message);
-				else if (ap?.length) {
+				else if (ap?.length && Date.now() - new Date(ap[0].erstellt_am).getTime() < 600000) {
 					aliasPostNeu++;
 					if (!passt) aliasPostFremd++;
 				}

@@ -142,14 +142,33 @@ const hostVon = (url: string | null | undefined) => {
 };
 
 /** Passt der Absender (oder ein Link aus der Mail) zum Veranstalter des Gewinnspiels? */
-export function absenderPasst(g: Gewinnspiel, absender: string, absenderName: string, link: string | null = null): boolean {
+export function absenderPasst(
+	g: Gewinnspiel,
+	absender: string,
+	absenderName: string,
+	link: string | null = null,
+	mailLinks: string[] = []
+): boolean {
 	const absDomain = domainKern(absender.split('@')[1] ?? '');
+	const stamm = absDomain.split('.')[0].replace(/[^a-z0-9]/g, '');
 	const s = slug(g.veranstalter);
+	const name = slug(absenderName);
+	const aliasLokal = (g.alias ?? '').split('@')[0].toLowerCase();
+	const texte = [s, aliasLokal, slug(g.titel), slug(g.preis ?? '')].join(' ');
 	const veranstalterDomains = new Set([hostVon(g.link), hostVon(g.quelle)].filter(Boolean));
+	let prefix = 0;
+	while (prefix < stamm.length && stamm[prefix] === aliasLokal[prefix]) prefix++;
 	return (
 		veranstalterDomains.has(absDomain) ||
-		(s.length >= 4 && (absDomain.replace(/[^a-z0-9]/g, '').includes(s) || slug(absenderName).includes(s))) ||
-		(!!link && veranstalterDomains.has(hostVon(link)))
+		(s.length >= 4 && (absDomain.replace(/[^a-z0-9]/g, '').includes(s) || name.includes(s))) ||
+		// Absender-Domain steckt in Veranstalter, Alias oder Titel (falstaff.com -> "Falstaff Travel")
+		(stamm.length >= 5 && texte.includes(stamm)) ||
+		prefix >= 5 ||
+		// Absendername steckt im Veranstalter ("Anderswo" -> "Wir sind anderswo")
+		(name.length >= 5 && s.includes(name)) ||
+		(!!link && veranstalterDomains.has(hostVon(link))) ||
+		// Versanddienst (z. B. HubSpot), aber die Mail verlinkt auf die Seite des Veranstalters
+		mailLinks.some((l) => veranstalterDomains.has(hostVon(l)))
 	);
 }
 
