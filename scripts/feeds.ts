@@ -105,8 +105,14 @@ for (const feed of feeds) {
 		} catch {
 			continue;
 		}
-		if (KEINE_VERANSTALTER.test(host)) continue;
-		if (bekannt.has(linkSchluessel(ohneTracking(link)))) continue;
+		if (KEINE_VERANSTALTER.test(host)) {
+			aussortiert.push(`${titel}: Verzeichnis/Portal (${host})`);
+			continue;
+		}
+		if (bekannt.has(linkSchluessel(ohneTracking(link)))) {
+			aussortiert.push(`${titel}: schon in der App`);
+			continue;
+		}
 
 		const seite = await holen(link);
 		if (!seite) {
@@ -115,7 +121,10 @@ for (const feed of feeds) {
 		}
 		const ziel = ohneTracking(seite.url);
 		const schluessel = linkSchluessel(ziel);
-		if (bekannt.has(schluessel)) continue;
+		if (bekannt.has(schluessel)) {
+			aussortiert.push(`${titel}: schon in der App`);
+			continue;
+		}
 		bekannt.add(schluessel);
 
 		const text = seitenText(seite.html).slice(0, 60000);
