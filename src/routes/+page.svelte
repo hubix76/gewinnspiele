@@ -456,8 +456,8 @@
 		<div class="rueckfrage" role="dialog" aria-label="Teilnahme bestätigen">
 			<p>Teilgenommen bei <strong>{rueckfrageEintrag.titel}</strong>?</p>
 			<div class="rf-knoepfe">
-				<button class="btn" onclick={() => rueckfrageAntwort(false)}>Noch nicht</button>
-				<button class="btn primaer" onclick={() => rueckfrageAntwort(true)}>Ja, erledigt</button>
+				<button class="btn rf-nein" onclick={() => rueckfrageAntwort(false)}>Noch nicht</button>
+				<button class="btn rf-ja" onclick={() => rueckfrageAntwort(true)}>✓ Ja, erledigt</button>
 			</div>
 		</div>
 	{/if}
@@ -719,11 +719,13 @@
 		max-width: 616px;
 		margin: 0 auto;
 		z-index: 20;
-		background: var(--surface);
-		border: 1px solid var(--line);
+		background: var(--accent);
+		color: var(--accent-text);
+		border: 0;
 		border-radius: 16px;
-		padding: 14px;
-		box-shadow: 0 8px 30px rgb(0 0 0 / 0.25);
+		padding: 16px;
+		box-shadow: 0 8px 30px rgb(0 0 0 / 0.35);
+		font-size: 16px;
 		display: grid;
 		gap: 12px;
 	}
@@ -736,6 +738,17 @@
 	}
 	.rf-knoepfe .btn {
 		flex: 1;
+		font-weight: 700;
+	}
+	.rf-nein {
+		background: transparent;
+		color: var(--accent-text);
+		border: 1.5px solid currentColor;
+	}
+	.rf-ja {
+		background: var(--accent-text);
+		color: var(--accent);
+		border: 0;
 	}
 	.fab {
 		position: fixed;
