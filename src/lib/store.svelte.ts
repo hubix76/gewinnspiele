@@ -1,5 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase.ts';
-import type { Entwurf, Gewinnspiel, MailTreffer, Newsletter } from './model.ts';
+import type { AliasPost, Entwurf, Gewinnspiel, MailTreffer, Newsletter } from './model.ts';
 import { demoDaten } from './demo.ts';
 
 /** Ohne Supabase-Zugangsdaten laeuft die App im Demo-Modus mit Beispieldaten im Browser. */
@@ -49,6 +49,31 @@ class GewinnspielStore {
 	async newsletterSetzen(id: string, status: 'abgemeldet' | 'behalten') {
 		this.newsletter = this.newsletter.filter((n) => n.id !== id);
 		if (!demoModus) await supabase.from('newsletter').update({ status }).eq('id', id);
+	}
+
+	// ---------- Spam-Melder ----------
+	aliasPost = $state<AliasPost[]>([]);
+	gesperrt = $state<string[]>([]);
+
+	async ladeSpam() {
+		if (demoModus) return;
+		const [post, sperre] = await Promise.all([
+			supabase.from('alias_post').select('*').eq('passt', false).order('empfangen_am', { ascending: false }).limit(1000),
+			supabase.from('alias_sperre').select('alias')
+		]);
+		// Tabellen fehlen noch (SQL nicht ausgefuehrt): still ignorieren
+		if (!post.error) this.aliasPost = post.data as AliasPost[];
+		if (!sperre.error) this.gesperrt = (sperre.data as { alias: string }[]).map((x) => x.alias);
+	}
+
+	async aliasSperren(alias: string, an: boolean) {
+		this.gesperrt = an ? [...this.gesperrt, alias] : this.gesperrt.filter((a) => a !== alias);
+		if (demoModus) return;
+		const { data: u } = await supabase.auth.getUser();
+		const r = an
+			? await supabase.from('alias_sperre').insert({ user_id: u.user?.id, alias })
+			: await supabase.from('alias_sperre').delete().eq('alias', alias);
+		if (r.error) this.fehler = 'Sperre konnte nicht gespeichert werden: ' + r.error.message;
 	}
 
 	async trefferErledigt(id: string) {

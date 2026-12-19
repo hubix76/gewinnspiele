@@ -141,6 +141,18 @@ const hostVon = (url: string | null | undefined) => {
 	}
 };
 
+/** Passt der Absender (oder ein Link aus der Mail) zum Veranstalter des Gewinnspiels? */
+export function absenderPasst(g: Gewinnspiel, absender: string, absenderName: string, link: string | null = null): boolean {
+	const absDomain = domainKern(absender.split('@')[1] ?? '');
+	const s = slug(g.veranstalter);
+	const veranstalterDomains = new Set([hostVon(g.link), hostVon(g.quelle)].filter(Boolean));
+	return (
+		veranstalterDomains.has(absDomain) ||
+		(s.length >= 4 && (absDomain.replace(/[^a-z0-9]/g, '').includes(s) || slug(absenderName).includes(s))) ||
+		(!!link && veranstalterDomains.has(hostVon(link)))
+	);
+}
+
 export type BestaetigungsPruefung =
 	| { ergebnis: 'ok'; gewinnspiel: Gewinnspiel }
 	| { ergebnis: 'fremd'; gewinnspiel: Gewinnspiel; grund: string }
@@ -164,14 +176,7 @@ export function bestaetigungPruefen(
 	const teilgenommen = ['teilgenommen', 'gewonnen', 'verloren'].includes(g.status) || !!g.zuletzt_teilgenommen;
 	if (!teilgenommen) return { ergebnis: 'ignorieren', grund: `„${g.titel}“ ist in der App noch nicht als teilgenommen markiert` };
 
-	const absDomain = domainKern(absender.split('@')[1] ?? '');
-	const s = slug(g.veranstalter);
-	const veranstalterDomains = new Set([hostVon(g.link), hostVon(g.quelle)].filter(Boolean));
-	const passt =
-		veranstalterDomains.has(absDomain) ||
-		(s.length >= 4 && (absDomain.replace(/[^a-z0-9]/g, '').includes(s) || slug(absenderName).includes(s))) ||
-		(!!b.bestaetigungsLink && veranstalterDomains.has(hostVon(b.bestaetigungsLink)));
-	if (passt) return { ergebnis: 'ok', gewinnspiel: g };
+	if (absenderPasst(g, absender, absenderName, b.bestaetigungsLink)) return { ergebnis: 'ok', gewinnspiel: g };
 	return {
 		ergebnis: 'fremd',
 		gewinnspiel: g,

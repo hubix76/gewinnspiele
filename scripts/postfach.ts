@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import * as webpush from 'web-push';
 import { VAPID_PUBLIC_KEY } from '../src/lib/push-key.ts';
 import type { Gewinnspiel } from '../src/lib/model.ts';
-import { abmeldeLinkImText, abmeldung, bestaetigungPruefen, bewerten, gewinnspielHinweise, linkSchluessel, REISE_BEZUG, KEIN_HINWEIS, ohneTracking } from './postfach-regeln.ts';
+import { abmeldeLinkImText, abmeldung, absenderPasst, domainKern, bestaetigungPruefen, bewerten, gewinnspielHinweise, linkSchluessel, REISE_BEZUG, KEIN_HINWEIS, ohneTracking } from './postfach-regeln.ts';
 import { mailSenden } from './mail-senden.ts';
 
 const log = (z: string) => {
@@ -176,8 +176,19 @@ for (const g of (liste ?? []) as Gewinnspiel[]) {
 
 let geprueft = 0;
 
+// Spam-Melder: gesperrte Aliasse (Mails dorthin wandern in den Ordner "Gesperrt")
+const { data: sperrDaten, error: sperrFehler } = await db.from('alias_sperre').select('alias').eq('user_id', userId);
+if (sperrFehler) log('Hinweis: Spam-Melder noch nicht eingerichtet (supabase/007-spam-melder.sql ausführen). ' + sperrFehler.message);
+const spamAktiv = !sperrFehler;
+const gesperrt = new Set((sperrDaten ?? []).map((x: { alias: string }) => x.alias.toLowerCase()));
+const SPERR_ORDNER = 'Gesperrt';
+let aliasPostNeu = 0;
+let aliasPostFremd = 0;
+let verschoben = 0;
+
 for (const pfad of ordner) {
 	const lock = await client.getMailboxLock(pfad);
+	const wegschieben: number[] = [];
 	try {
 		const uids = (await client.search({ since: seit }, { uid: true })) || [];
 		for await (const msg of client.fetch(uids, { source: true, envelope: true }, { uid: true })) {
@@ -203,6 +214,38 @@ for (const pfad of ordner) {
 				liste as Gewinnspiel[],
 				aliasDomain
 			);
+			// Spam-Melder: jede Mail an einen Gewinnspiel-Alias merken, mit "passt zum Veranstalter?"
+			if (spamAktiv && b.alias && b.aliasGewinnspiel && b.alias !== imapUser.toLowerCase()) {
+				const passt = absenderPasst(b.aliasGewinnspiel, (von?.address ?? '').toLowerCase(), von?.name ?? '', b.bestaetigungsLink);
+				const { data: ap, error: eAp } = await db
+					.from('alias_post')
+					.upsert(
+						{
+							user_id: userId,
+							message_id: mail.messageId ?? `${pfad}:${msg.uid}`,
+							alias: b.alias,
+							gewinnspiel_id: b.aliasGewinnspiel.id,
+							absender: von?.address ?? null,
+							absender_name: von?.name ?? null,
+							domain: domainKern((von?.address ?? '').split('@')[1] ?? '') || null,
+							betreff: (mail.subject ?? '').slice(0, 200),
+							empfangen_am: mail.date?.toISOString() ?? null,
+							passt
+						},
+						{ onConflict: 'user_id,message_id', ignoreDuplicates: true }
+					)
+					.select('id');
+				if (eAp) log('Fehler beim Spam-Melder: ' + eAp.message);
+				else if (ap?.length) {
+					aliasPostNeu++;
+					if (!passt) aliasPostFremd++;
+				}
+			}
+			if (b.alias && gesperrt.has(b.alias)) {
+				wegschieben.push(msg.uid);
+				continue;
+			}
+
 			// Bestaetigungs-Mails sind noch kein Newsletter, ihr Abmeldelink waere verfrueht
 			const ersatz = b.bestaetigung ? null : abmeldeLinkImText(typeof mail.html === 'string' ? mail.html : '', mail.text ?? '');
 			await newsletterMerken(von, mail.headers.get('list-unsubscribe'), b.alias, b.gewinnspiel?.id ?? null, mail.date, ersatz);
@@ -268,11 +311,20 @@ for (const pfad of ordner) {
 				neueBestaetigungen.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, link: b.bestaetigungsLink });
 			else if (neu?.length) neueTreffer.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, verdacht: b.verdacht });
 		}
+		if (wegschieben.length && pfad.toLowerCase() !== SPERR_ORDNER.toLowerCase()) {
+			if (!(await client.list()).some((m) => m.path === SPERR_ORDNER)) await client.mailboxCreate(SPERR_ORDNER).catch(() => {});
+			const r = await client.messageMove(wegschieben, SPERR_ORDNER, { uid: true }).catch((e: Error) => {
+				log('Verschieben fehlgeschlagen: ' + e.message);
+				return null;
+			});
+			if (r) verschoben += wegschieben.length;
+		}
 	} finally {
 		lock.release();
 	}
 }
 await client.logout();
+if (spamAktiv) log(`Spam-Melder: ${aliasPostNeu} neue Mails an Aliasse erfasst, davon ${aliasPostFremd} von fremden Absendern. ${verschoben} Mails an gesperrte Aliasse nach „${SPERR_ORDNER}“ verschoben.`);
 
 log(`${geprueft} Mails geprüft (${ordner.join(', ')}), ${neueTreffer.length} neue mögliche Gewinnbenachrichtigungen.`);
 log(`${neueBestaetigungen.length} neue Bestätigungs-Mails, ${newsletterNeu} neue Newsletter-Absender.`);

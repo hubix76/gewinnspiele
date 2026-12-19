@@ -4,6 +4,7 @@
 	// sonst blockiert der Browser das neue Fenster.
 	import { store } from './store.svelte.ts';
 	import { heute, ERLEDIGT_LABEL } from './model.ts';
+	import MeineDaten from './MeineDaten.svelte';
 
 	type Zaehler = { erledigt: number; uebersprungen: number; ignoriert: number };
 	let {
@@ -20,6 +21,7 @@
 	// svelte-ignore state_referenced_locally
 	let zaehler = $state<Zaehler>(start?.zaehler ?? { erledigt: 0, uebersprungen: 0, ignoriert: 0 });
 	let kopiert = $state(false);
+	let datenOffen = $state(false);
 
 	// Stand merken, falls Android die App im Hintergrund beendet
 	$effect(() => {
@@ -81,7 +83,10 @@
 	{:else if aktuell}
 		<div class="kopf">
 			<span class="zaehl">{pos + 1} / {ids.length}</span>
-			<button class="x" onclick={beenden} aria-label="Durchklick beenden">Beenden</button>
+			<span>
+				<button class="x daten" onclick={() => (datenOffen = true)}>👤 Meine Daten</button>
+				<button class="x" onclick={beenden} aria-label="Durchklick beenden">Beenden</button>
+			</span>
 		</div>
 		<p class="titel">{aktuell.titel}</p>
 		<p class="info">
@@ -109,6 +114,9 @@
 		<button class="btn primaer" onclick={() => weiter('uebersprungen', false)}>Weiter</button>
 	{/if}
 </div>
+{#if datenOffen}
+	<MeineDaten alias={aktuell?.alias ?? null} onClose={() => (datenOffen = false)} />
+{/if}
 
 <style>
 	.durchklick {
@@ -144,6 +152,11 @@
 		font: inherit;
 		font-size: 0.85rem;
 		padding: 4px;
+	}
+	.x.daten {
+		color: var(--accent);
+		font-weight: 600;
+		margin-right: 8px;
 	}
 	.titel {
 		margin: 0;

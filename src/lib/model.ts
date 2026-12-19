@@ -46,6 +46,18 @@ export interface Newsletter {
 	status: 'aktiv' | 'abgemeldet' | 'behalten';
 }
 
+export interface AliasPost {
+	id: string;
+	alias: string;
+	gewinnspiel_id: string | null;
+	absender: string | null;
+	absender_name: string | null;
+	domain: string | null;
+	betreff: string | null;
+	empfangen_am: string | null;
+	passt: boolean;
+}
+
 /** Ist das Gewinnspiel durch, sodass sich der Newsletter abbestellen laesst? */
 export function gewinnspielVorbei(g: Gewinnspiel): boolean {
 	if (['verloren', 'ignoriert'].includes(g.status)) return true;

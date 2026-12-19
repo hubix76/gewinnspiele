@@ -8,6 +8,8 @@
 	import Postfach from '#lib/Postfach.svelte';
 	import Abmelden from '#lib/Abmelden.svelte';
 	import Durchklick from '#lib/Durchklick.svelte';
+	import SpamMelder from '#lib/SpamMelder.svelte';
+	import MeineDaten from '#lib/MeineDaten.svelte';
 	import { pushAbgleichen, pushAusschalten, pushEinschalten, pushStatus } from '#lib/push.ts';
 	import type { Art, Entwurf, Gewinnspiel, Kategorie } from '#lib/model.ts';
 	import {
@@ -42,6 +44,7 @@
 	let filterOffen = $state(false);
 	let editor = $state<{ vorlage: Gewinnspiel | null; startwerte?: Partial<Entwurf>; auslesen?: boolean } | null>(null);
 	let importOffen = $state(false);
+	let datenOffen = $state(false);
 
 	onMount(() => {
 		try {
@@ -56,6 +59,7 @@
 		});
 		store.ladeTreffer();
 		store.ladeNewsletter();
+		store.ladeSpam();
 		const neuLaden = () => {
 			if (document.visibilityState !== 'visible') return;
 			store.ladeTreffer();
@@ -308,6 +312,9 @@
 				>
 					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>{#if glocke !== 'an'}<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 4l16 16"/>{/if}</svg>
 				</button>
+				<button class="btn klein ikon" onclick={() => (datenOffen = true)} aria-label="Meine Daten" title="Meine Daten">
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+				</button>
 				<button class="btn klein" onclick={() => (importOffen = true)}>Import</button>
 				<button class="btn klein ikon" onclick={abmelden} aria-label="Abmelden" title="Abmelden">
 					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10 17l1.4-1.4-2.6-2.6H20v-2H8.8l2.6-2.6L10 7l-5 5 5 5zM4 5h7V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7v-2H4V5z"/></svg>
@@ -411,6 +418,7 @@
 		{/if}
 
 		<Abmelden />
+		<SpamMelder />
 		<Postfach onEdit={(x) => (editor = { vorlage: x })} onNeu={(startwerte) => (editor = { vorlage: null, startwerte })} />
 
 		{#if store.laedt && !store.liste.length}
@@ -462,6 +470,9 @@
 		</div>
 	{/if}
 
+	{#if datenOffen}
+		<MeineDaten onClose={() => (datenOffen = false)} />
+	{/if}
 	{#if importOffen}
 		<Import onClose={() => (importOffen = false)} />
 	{/if}
