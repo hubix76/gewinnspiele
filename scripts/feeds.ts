@@ -70,6 +70,27 @@ async function holen(url: string): Promise<{ html: string; url: string } | null>
 	}
 }
 
+/** Auf einer Verzeichnisseite den Link zum Veranstalter finden */
+async function veranstalterLink(url: string): Promise<string | null> {
+	const seite = await holen(url);
+	if (!seite) return null;
+	for (const m of seite.html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+		const text = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+		if (!/zum gewinnspiel|jetzt teilnehmen|hier teilnehmen|zur teilnahme|mitmachen|beim veranstalter|zur aktion|teilnehmen/i.test(text)) continue;
+		let ziel: URL;
+		try {
+			ziel = new URL(m[1].replace(/&amp;/g, '&'), seite.url);
+		} catch {
+			continue;
+		}
+		const h = ziel.hostname.replace(/^www\./, '');
+		// Weiterleitungen des Verzeichnisses (/go/, /out/) sind ok, fetch folgt ihnen
+		if (KEINE_VERANSTALTER.test(h) && !/\/(go|out|redirect|link|weiter)\b/i.test(ziel.pathname)) continue;
+		return ziel.toString();
+	}
+	return null;
+}
+
 const userId = process.env.IMPORT_USER_ID ?? '';
 const db = trocken ? null : createClient(process.env.SUPABASE_URL ?? '', process.env.SUPABASE_SECRET_KEY ?? '', { auth: { persistSession: false } });
 let vorhanden: Gewinnspiel[] = [];
@@ -97,7 +118,9 @@ for (const feed of feeds) {
 	const liste = eintraege(xml);
 	log(`Feed: ${liste.length} Einträge (${feed.slice(0, 60)}…)`);
 
-	for (const { titel, link } of liste) {
+	for (const eintrag of liste) {
+		const titel = eintrag.titel;
+		let link = eintrag.link;
 		if (kandidaten.length >= MAX_NEU) break;
 		let host = '';
 		try {
@@ -106,8 +129,13 @@ for (const feed of feeds) {
 			continue;
 		}
 		if (KEINE_VERANSTALTER.test(host)) {
-			aussortiert.push(`${titel}: Verzeichnis/Portal (${host})`);
-			continue;
+			// Verzeichnis: zum Veranstalter durchklicken ("zum Gewinnspiel", "Jetzt teilnehmen")
+			const ziel = await veranstalterLink(link);
+			if (!ziel) {
+				aussortiert.push(`${titel}: Verzeichnis ohne Veranstalter-Link (${host})`);
+				continue;
+			}
+			link = ziel;
 		}
 		if (bekannt.has(linkSchluessel(ohneTracking(link)))) {
 			aussortiert.push(`${titel}: schon in der App`);
@@ -120,6 +148,10 @@ for (const feed of feeds) {
 			continue;
 		}
 		const ziel = ohneTracking(seite.url);
+		if (KEINE_VERANSTALTER.test(new URL(ziel).hostname.replace(/^www\./, ''))) {
+			aussortiert.push(`${titel}: Verzeichnis ohne Veranstalter-Link`);
+			continue;
+		}
 		const schluessel = linkSchluessel(ziel);
 		if (bekannt.has(schluessel)) {
 			aussortiert.push(`${titel}: schon in der App`);
