@@ -36,14 +36,30 @@ if (error) {
 	process.exit(1);
 }
 
-const client = new ImapFlow({
-	host: env.IMAP_HOST || 'imap.goneo.de',
-	port: 993,
-	secure: true,
-	auth: { user: imapUser, pass: env.IMAP_PASSWORT },
-	logger: false
-});
-await client.connect();
+// Verbinden mit Wiederholung: kurze Netz- oder DNS-Aussetzer (z. B. EAI_AGAIN) sollen keinen Fehlalarm ausloesen
+function neuerClient() {
+	return new ImapFlow({
+		host: env.IMAP_HOST || 'imap.goneo.de',
+		port: 993,
+		secure: true,
+		auth: { user: imapUser, pass: env.IMAP_PASSWORT },
+		logger: false
+	});
+}
+let client = neuerClient();
+for (let versuch = 1; ; versuch++) {
+	try {
+		await client.connect();
+		break;
+	} catch (e) {
+		const err = e as Error & { code?: string; authenticationFailed?: boolean };
+		// Falsches Passwort nicht wiederholen, das wird nicht besser
+		if (err.authenticationFailed || versuch >= 4) throw e;
+		log(`Verbindung fehlgeschlagen (${err.code ?? err.message}), neuer Versuch in ${versuch * 30} Sekunden …`);
+		await new Promise((r) => setTimeout(r, versuch * 30000));
+		client = neuerClient();
+	}
+}
 
 const seit = new Date(Date.now() - Number(env.TAGE || 3) * 86400000);
 const ordner = (await client.list()).map((m) => m.path).filter((p) => /^(inbox|spam|junk)$/i.test(p.split(/[./]/).pop() ?? ''));
