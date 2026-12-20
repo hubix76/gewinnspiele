@@ -135,6 +135,11 @@
 	let schrittIndex = $derived(GEWINN_SCHRITTE.findIndex(([k]) => k === g.gewinn_schritt));
 	let antwortTage = $derived(gewinnAntwortOffen(g) ? tageBis(g.gewinn_antwort_bis ?? null) : null);
 
+	// Aus dem Archiv zurueck: wer schon mitgemacht hatte, landet wieder bei "Teilgenommen"
+	function zurueckholen() {
+		store.aendern(g.id, { status: g.zuletzt_teilgenommen ? 'teilgenommen' : 'neu' });
+	}
+
 	async function gewonnen() {
 		await store.aendern(g.id, { status: 'gewonnen', gewinn_schritt: 'benachrichtigt' });
 		const neu = store.liste.find((x) => x.id === g.id);
@@ -247,6 +252,12 @@
 			<span class="alias-text">{g.alias}</span>
 			<span class="alias-aktion">{kopiert ? '✓ kopiert' : 'kopieren'}</span>
 		</button>
+	{/if}
+
+	{#if status === 'ignoriert'}
+		<div class="aktionen">
+			<button class="btn klein primaer" onclick={zurueckholen}>↩ Zurückholen</button>
+		</div>
 	{/if}
 
 	{#if status === 'neu' || status === 'teilgenommen'}
