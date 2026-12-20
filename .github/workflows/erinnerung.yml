@@ -11,19 +11,40 @@ on:
         type: boolean
         default: true
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   erinnern:
     runs-on: ubuntu-latest
     env:
       TZ: Europe/Berlin
     steps:
+      # Geplante Laeufe kommen bei GitHub oft Stunden zu spaet. Wurde heute schon erinnert
+      # (z. B. von Hand gestartet), nicht ein zweites Mal schicken.
+      - name: Heute schon erinnert?
+        id: schon
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          heute=$(date +%Y-%m-%d)
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/erinnerung.yml/runs?status=success&per_page=10" \
+            --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select((.created_at | fromdateiso8601 | localtime | strftime(\"%Y-%m-%d\")) == \"$heute\")] | length")
+          echo "Heute schon $n erfolgreiche Läufe"
+          [ "$n" -gt 0 ] && echo "ueberspringen=1" >> "$GITHUB_OUTPUT" || true
       - uses: actions/checkout@v4
+        if: steps.schon.outputs.ueberspringen != '1'
       - uses: actions/setup-node@v4
+        if: steps.schon.outputs.ueberspringen != '1'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.schon.outputs.ueberspringen != '1'
       - name: Erinnerung senden
+        if: steps.schon.outputs.ueberspringen != '1'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
