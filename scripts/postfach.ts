@@ -322,13 +322,15 @@ for (const pfad of ordner) {
 				.select();
 			if (e2) log('Fehler beim Speichern: ' + e2.message);
 			// Aeltere Warnungen ohne Link nachtragen (frueher wurde der Link bei fremden Absendern verworfen)
-			if (!e2 && !neu?.length && fremd && b.bestaetigungsLink)
-				await db
+			if (!e2 && !neu?.length && fremd && b.bestaetigungsLink) {
+				const { error: eLink } = await db
 					.from('mail_treffer')
 					.update({ link: b.bestaetigungsLink })
 					.eq('user_id', userId)
 					.eq('message_id', messageId)
 					.is('link', null);
+				if (eLink) log('Link nachtragen fehlgeschlagen (supabase/009 ausführen?): ' + eLink.message);
+			}
 			if (e2) continue;
 			if (neu?.length && fremd) fremdeAbsender.push(`${mail.subject ?? ''} von ${von?.address ?? '?'} an ${b.alias}`);
 			else if (neu?.length && b.bestaetigung)
