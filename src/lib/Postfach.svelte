@@ -48,6 +48,15 @@
 				<p class="warnung">{t.verdacht}</p>
 				<div class="knoepfe">
 					<button class="btn klein" onclick={() => store.trefferErledigt(t.id)}>Verstanden</button>
+					{#if t.link}
+						<button
+							class="btn klein"
+							onclick={() => {
+								if (!confirm(`Trotzdem bestätigen? Damit meldest du ${t.empfaenger ?? 'deinen Alias'} bei ${t.absender?.split('@')[1] ?? 'dieser Firma'} an.`)) return;
+								window.open(t.link!, '_blank', 'noopener');
+								store.trefferErledigt(t.id);
+							}}>Trotzdem bestätigen ↗</button>
+					{/if}
 				</div>
 			</article>
 		{/each}
