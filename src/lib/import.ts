@@ -24,6 +24,32 @@ export function normLink(link: string | null | undefined): string {
 	}
 }
 
+const FUELL = new Set(['gewinnspiel', 'gewinnen', 'gewinne', 'verlosung', 'urlaub', 'reise', 'nächte', 'naechte', 'personen', 'inklusive', 'für', 'fuer', 'mit', 'und', 'oder', 'eine', 'einen', 'einem', 'zwei', 'drei', 'tage']);
+/** Kennwoerter eines Titels (klein, ohne Fuellwoerter), fuer die Aehnlichkeitspruefung */
+function woerter(t: string): Set<string> {
+	return new Set(
+		t
+			.toLowerCase()
+			.split(/[^a-z0-9äöüß]+/)
+			.filter((w) => w.length >= 4 && !FUELL.has(w))
+	);
+}
+function hostVon(link: string | null | undefined): string {
+	return normLink(link).split('/')[0];
+}
+/** Gleicher Veranstalter (Seite oder Name) und ueberwiegend gleiche Kennwoerter im Titel */
+function aehnlich(titel: string, veranstalter: string, link: string | null, g: Gewinnspiel): boolean {
+	const gleicherAnbieter =
+		(!!link && !!g.link && hostVon(link) === hostVon(g.link)) ||
+		veranstalter.toLowerCase().trim() === g.veranstalter.toLowerCase().trim();
+	if (!gleicherAnbieter) return false;
+	const a = woerter(titel);
+	const b = woerter(g.titel);
+	if (!a.size || !b.size) return false;
+	const gemeinsam = [...a].filter((w) => b.has(w)).length;
+	return gemeinsam / Math.min(a.size, b.size) >= 0.6;
+}
+
 function schluessel(titel: string, veranstalter: string) {
 	return (titel + '|' + veranstalter).toLowerCase().replace(/\s+/g, ' ').trim();
 }
@@ -121,6 +147,12 @@ export function importAuswerten(roh: string, vorhanden: Gewinnspiel[]): ImportEr
 			else ergebnis.doppelt.push({ titel, grund: 'schon vorhanden' });
 			links.add(nl);
 			keys.add(key);
+			return;
+		}
+		// Gleicher Anbieter mit sehr aehnlichem Titel: nicht noch einmal anlegen
+		const aehnlicher = vorhanden.find((g) => aehnlich(titel, veranstalter, link, g));
+		if (aehnlicher) {
+			ergebnis.doppelt.push({ titel, grund: `ähnlich schon vorhanden: „${aehnlicher.titel}“` });
 			return;
 		}
 		if (nl) links.add(nl);
