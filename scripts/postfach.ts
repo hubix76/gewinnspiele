@@ -296,10 +296,8 @@ for (const pfad of ordner) {
 					continue;
 				}
 				b.gewinnspiel = p.gewinnspiel;
-				if (p.ergebnis === 'fremd') {
-					fremd = p.grund;
-					b.bestaetigungsLink = null;
-				}
+				// Link bei fremden Absendern behalten: die App bietet "Trotzdem bestaetigen" an
+				if (p.ergebnis === 'fremd') fremd = p.grund;
 			}
 
 			const messageId = mail.messageId ?? `${pfad}:${msg.uid}`;
@@ -323,7 +321,16 @@ for (const pfad of ordner) {
 				)
 				.select();
 			if (e2) log('Fehler beim Speichern: ' + e2.message);
-			else if (neu?.length && fremd) fremdeAbsender.push(`${mail.subject ?? ''} von ${von?.address ?? '?'} an ${b.alias}`);
+			// Aeltere Warnungen ohne Link nachtragen (frueher wurde der Link bei fremden Absendern verworfen)
+			if (!e2 && !neu?.length && fremd && b.bestaetigungsLink)
+				await db
+					.from('mail_treffer')
+					.update({ link: b.bestaetigungsLink })
+					.eq('user_id', userId)
+					.eq('message_id', messageId)
+					.is('link', null);
+			if (e2) continue;
+			if (neu?.length && fremd) fremdeAbsender.push(`${mail.subject ?? ''} von ${von?.address ?? '?'} an ${b.alias}`);
 			else if (neu?.length && b.bestaetigung)
 				neueBestaetigungen.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, link: b.bestaetigungsLink });
 			else if (neu?.length) neueTreffer.push({ betreff: mail.subject ?? '', titel: b.gewinnspiel?.titel ?? null, verdacht: b.verdacht });

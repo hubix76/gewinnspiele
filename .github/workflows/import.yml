@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -31,7 +31,10 @@ jobs:
           if [ -n "${{ github.event.inputs.datei }}" ]; then
             echo "liste=${{ github.event.inputs.datei }}" >> "$GITHUB_OUTPUT"
           else
-            liste=$(git diff-tree --no-commit-id --name-only --diff-filter=AM -r ${{ github.sha }} -- 'imports/*.json' | tr '\n' ' ')
+            # Alle Commits des Pushs beruecksichtigen, nicht nur den letzten
+            vorher="${{ github.event.before }}"
+            if [ -z "$vorher" ] || ! git cat-file -e "$vorher" 2>/dev/null; then vorher="${{ github.sha }}~1"; fi
+            liste=$(git diff --name-only --diff-filter=AM "$vorher" ${{ github.sha }} -- 'imports/*.json' | tr '\n' ' ')
             echo "liste=$liste" >> "$GITHUB_OUTPUT"
           fi
 
