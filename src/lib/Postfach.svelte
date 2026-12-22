@@ -16,6 +16,29 @@
 	let bestaetigungen = $derived(store.treffer.filter((t) => t.art === 'bestaetigung' && !t.verdacht && teilgenommen(passend(t))));
 	let fremde = $derived(store.treffer.filter((t) => t.art === 'bestaetigung' && !!t.verdacht));
 
+	// Nacheinander bestaetigen: Reihenfolge beim Start festhalten, dann eine nach der anderen
+	let reihe = $state<string[] | null>(null);
+	let pos = $state(0);
+	let erledigtZahl = $state(0);
+	let aktuell = $derived(reihe ? (store.treffer.find((t) => t.id === reihe![pos]) ?? null) : null);
+
+	function reiheStarten() {
+		reihe = bestaetigungen.map((t) => t.id);
+		pos = 0;
+		erledigtZahl = 0;
+	}
+	function weiter() {
+		pos++;
+		// schon anderswo erledigte ueberspringen
+		while (reihe && pos < reihe.length && !store.treffer.some((t) => t.id === reihe![pos])) pos++;
+	}
+	function bestaetigen(t: MailTreffer) {
+		if (t.link) window.open(t.link, '_blank', 'noopener');
+		store.trefferErledigt(t.id);
+		erledigtZahl++;
+		weiter();
+	}
+
 	async function gewonnen(t: MailTreffer) {
 		const g = passend(t);
 		await store.trefferErledigt(t.id);
@@ -60,6 +83,9 @@
 				</div>
 			</article>
 		{/each}
+		{#if bestaetigungen.length >= 2 && !reihe}
+			<button class="btn primaer reihe-start" onclick={reiheStarten}>▶ Alle {bestaetigungen.length} Bestätigungen nacheinander</button>
+		{/if}
 		{#each bestaetigungen as t (t.id)}
 			{@const g = passend(t)}
 			<article class="best">
@@ -102,7 +128,92 @@
 	</section>
 {/if}
 
+{#if reihe}
+	<div class="durch" role="dialog" aria-label="Bestätigungen nacheinander">
+		<div class="dkopf">
+			<span class="zaehl">{Math.min(pos + 1, reihe.length)} von {reihe.length}{#if erledigtZahl} · ✓ {erledigtZahl} bestätigt{/if}</span>
+			<button class="x" onclick={() => (reihe = null)}>Beenden</button>
+		</div>
+		{#if aktuell}
+			{@const g = passend(aktuell)}
+			<p class="dtitel">{g?.titel ?? aktuell.betreff}</p>
+			<p class="dinfo">{aktuell.betreff}<br />von {aktuell.absender}{#if aktuell.empfangen_am}{" · "}{formatDatum(aktuell.empfangen_am.slice(0, 10))}{/if}</p>
+			{#if aktuell.link}
+				<button class="btn primaer gross" onclick={() => bestaetigen(aktuell!)}>Bestätigen ↗{pos + 1 < reihe.length ? ', dann nächste' : ''}</button>
+			{:else}
+				<p class="dinfo">Kein Link gespeichert: Mail an {aktuell.empfaenger} im Postfach öffnen.</p>
+				<button class="btn primaer gross" onclick={() => bestaetigen(aktuell!)}>✓ Erledigt, nächste</button>
+			{/if}
+			<div class="dreihe">
+				<button class="btn klein" onclick={weiter}>Überspringen</button>
+			</div>
+		{:else}
+			<p class="dtitel">🎉 Fertig! {erledigtZahl} bestätigt.</p>
+			<button class="btn primaer gross" onclick={() => (reihe = null)}>Schließen</button>
+		{/if}
+	</div>
+{/if}
+
 <style>
+	.reihe-start {
+		width: 100%;
+		min-height: 46px;
+		margin-bottom: 10px;
+	}
+	.durch {
+		position: fixed;
+		left: 12px;
+		right: 12px;
+		bottom: calc(12px + env(safe-area-inset-bottom));
+		max-width: 616px;
+		margin: 0 auto;
+		z-index: 25;
+		background: var(--surface);
+		border: 2px solid var(--accent);
+		border-radius: 16px;
+		padding: 14px;
+		box-shadow: 0 8px 30px rgb(0 0 0 / 0.3);
+		display: grid;
+		gap: 10px;
+	}
+	.dkopf {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+	.zaehl {
+		font-size: 0.85rem;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.x {
+		background: none;
+		border: 0;
+		color: var(--muted);
+		font: inherit;
+		font-size: 0.85rem;
+		padding: 4px;
+	}
+	.dtitel {
+		margin: 0;
+		font-weight: 600;
+		font-size: 1.05rem;
+	}
+	.dinfo {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.9rem;
+		overflow-wrap: anywhere;
+	}
+	.gross {
+		width: 100%;
+		min-height: 48px;
+		font-size: 1rem;
+	}
+	.dreihe {
+		display: flex;
+		justify-content: center;
+	}
 	.postfach {
 		display: grid;
 		gap: 10px;
