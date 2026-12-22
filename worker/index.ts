@@ -4,6 +4,34 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './konfig.ts';
 
 interface Env {
 	ASSETS: { fetch: (req: Request) => Promise<Response> };
+	/** GitHub-Schluessel (nur "Actions: Read and write" fuer hubix76/gewinnspiele), als Secret in Cloudflare */
+	GITHUB_TOKEN?: string;
+}
+
+// Zeitplan: GitHub startet geplante Ablaeufe oft Stunden zu spaet, Cloudflare auf die Minute.
+// Die Uhrzeiten hier sind UTC (Winter: Berlin = UTC+1). Muss zu "triggers.crons" in wrangler.jsonc passen.
+const ZEITPLAN: Record<string, string[]> = {
+	'41 5-21/2 * * *': ['postfach.yml'], // 6:41 bis 22:41 Uhr alle 2 Stunden
+	'17 6 * * *': ['erinnerung.yml'], // 7:17 Uhr
+	'23 5 * * *': ['feeds.yml'] // 6:23 Uhr
+};
+
+async function workflowStarten(env: Env, datei: string): Promise<void> {
+	if (!env.GITHUB_TOKEN) {
+		console.log(`Kein GITHUB_TOKEN gesetzt, ${datei} nicht gestartet`);
+		return;
+	}
+	const res = await fetch(`https://api.github.com/repos/hubix76/gewinnspiele/actions/workflows/${datei}/dispatches`, {
+		method: 'POST',
+		headers: {
+			authorization: `Bearer ${env.GITHUB_TOKEN}`,
+			accept: 'application/vnd.github+json',
+			'user-agent': 'gewinnspiele-worker',
+			'x-github-api-version': '2022-11-28'
+		},
+		body: JSON.stringify({ ref: 'main' })
+	});
+	console.log(`${datei}: ${res.status} ${res.status === 204 ? 'gestartet' : await res.text()}`);
 }
 
 const geprueft = new Map<string, number>(); // Token -> gueltig bis (ms)
@@ -122,5 +150,9 @@ export default {
 		if (pfad === '/api/vorschau' && req.method === 'GET') return vorschau(req);
 		if (pfad.startsWith('/api/')) return json({ fehler: 'Unbekannt' }, 404);
 		return env.ASSETS.fetch(req);
+	},
+
+	async scheduled(controller: { cron: string }, env: Env, ctx: { waitUntil: (p: Promise<unknown>) => void }): Promise<void> {
+		for (const datei of ZEITPLAN[controller.cron] ?? []) ctx.waitUntil(workflowStarten(env, datei));
 	}
 };

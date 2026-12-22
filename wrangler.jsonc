@@ -3,6 +3,9 @@
 	"name": "gewinnspiele",
 	"main": "worker/index.ts",
 	"compatibility_date": "2026-12-01",
+	// Pünktlicher Startschuss für die GitHub-Abläufe (UTC), siehe ZEITPLAN in worker/index.ts
+	"triggers": { "crons": ["41 5-21/2 * * *", "17 6 * * *", "23 5 * * *"] },
+	"observability": { "enabled": true },
 	"assets": {
 		"directory": "./build",
 		"binding": "ASSETS",
