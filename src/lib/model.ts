@@ -77,6 +77,8 @@ export interface MailTreffer {
 	absender: string | null;
 	betreff: string | null;
 	auszug: string | null;
+	/** voller Mailtext, nur solange die Karte offen ist (supabase/010-mail-text.sql) */
+	text?: string | null;
 	empfangen_am: string | null;
 	verdacht: string | null;
 	erledigt: boolean;

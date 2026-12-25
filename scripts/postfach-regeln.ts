@@ -36,10 +36,15 @@ export interface Mail {
 	betreff: string;
 	text: string;
 	html?: string;
+	/** Mail hat einen Abmeldelink, ist also ein Newsletter */
+	newsletter?: boolean;
+	datum?: Date;
 }
 
 export interface Bewertung {
 	gewinn: boolean;
+	/** sah nach Gewinn aus, ist aber Newsletter-Werbung fuer ein noch laufendes Gewinnspiel */
+	nurWerbung: boolean;
 	/** eindeutige Absage zu einem bekannten Gewinnspiel */
 	absage: boolean;
 	/** Bestaetigungs-Mail (Double-Opt-in), die noch angeklickt werden muss */
@@ -65,6 +70,22 @@ const GEWINN = [
 	/\bihr gewinn\b/i,
 	/\bdein gewinn\b/i
 ];
+
+// Davon eindeutig an den Empfaenger gerichtet. "Ihr Gewinn" oder "als Gewinner" steht auch in Werbung.
+const GEWINN_KLAR = [
+	/\b(?:sie haben|du hast|ihr habt)\b[^.!?\n]{0,60}\bgewonnen\b/i,
+	/\bgewinner(?:in)?\b[^.!?\n]{0,40}\b(?:sind sie|bist du)\b/i,
+	/\b(?:sie|du) (?:wurden|wurdest|sind|bist) (?:als gewinner\w*|unter den gewinnern|ausgelost|gezogen)\b/i,
+	/\bherzlichen glückwunsch\b/i
+];
+
+/** Newsletter zu einem einmaligen Gewinnspiel, das am Tag der Mail noch lief: da kann noch niemand gezogen sein */
+function werbungFuerLaufendes(mail: Mail, inhalt: string, g: Gewinnspiel | null): boolean {
+	if (!mail.newsletter || !g || g.rhythmus !== 'einmalig' || !g.einsendeschluss) return false;
+	const tag = (mail.datum ?? new Date()).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+	if (g.einsendeschluss < tag) return false;
+	return !GEWINN.some((r) => r.test(mail.betreff)) && !GEWINN_KLAR.some((r) => r.test(inhalt));
+}
 
 // Absagen ("leider nicht gewonnen")
 const ABSAGE = [/\bnicht gewonnen\b/i, /\bleider\b[^.!?\n]{0,80}\b(?:kein|nicht)\b/i];
@@ -98,7 +119,7 @@ export function bewerten(mail: Mail, liste: Gewinnspiel[], aliasDomain: string):
 	const werbung = WERBUNG.filter((r) => r.test(inhalt)).length;
 	// Werbung nur ausschliessen, wenn das Gewinnsignal nicht im Betreff steht
 	const absage = ABSAGE.some((r) => r.test(inhalt));
-	const gewinn = treffer && !absage && !(werbung >= 2 && !GEWINN.some((r) => r.test(mail.betreff)));
+	const gewinnSignal = treffer && !absage && !(werbung >= 2 && !GEWINN.some((r) => r.test(mail.betreff)));
 
 	const alias = mail.empfaenger.find((a) => a.endsWith('@' + aliasDomain)) ?? null;
 	const nachAlias = alias ? liste.find((g) => g.alias?.toLowerCase() === alias) : undefined;
@@ -108,6 +129,8 @@ export function bewerten(mail: Mail, liste: Gewinnspiel[], aliasDomain: string):
 		return s.length >= 4 && (absenderDomain.replace(/[^a-z0-9]/g, '').includes(s) || slug(mail.absenderName).includes(s));
 	});
 	const gewinnspiel = nachAlias ?? nachAbsender ?? null;
+	const nurWerbung = gewinnSignal && werbungFuerLaufendes(mail, inhalt, gewinnspiel);
+	const gewinn = gewinnSignal && !nurWerbung;
 
 	let verdacht: string | null = null;
 	if (gewinn) {
@@ -123,7 +146,7 @@ export function bewerten(mail: Mail, liste: Gewinnspiel[], aliasDomain: string):
 	const absageStark =
 		!gewinn && !!gewinnspiel && GEWINNSPIEL_BEZUG.test(inhalt) && ABSAGE_STARK.some((r) => r.test(inhalt));
 
-	return { gewinn, absage: absageStark, bestaetigung, bestaetigungsLink: link, verdacht, gewinnspiel, alias, aliasGewinnspiel: nachAlias ?? null };
+	return { gewinn, nurWerbung, absage: absageStark, bestaetigung, bestaetigungsLink: link, verdacht, gewinnspiel, alias, aliasGewinnspiel: nachAlias ?? null };
 }
 
 /** Registrierbare Domain ("news.hotel-xy.de" -> "hotel-xy.de") */

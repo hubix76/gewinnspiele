@@ -2,11 +2,15 @@
 	import type { Entwurf, Gewinnspiel, MailTreffer } from './model.ts';
 	import { formatDatum } from './model.ts';
 	import { store } from './store.svelte.ts';
+	import MailAnsicht from './MailAnsicht.svelte';
 
 	let {
 		onEdit,
 		onNeu
 	}: { onEdit: (g: Gewinnspiel) => void; onNeu: (startwerte: Partial<Entwurf>) => void } = $props();
+
+	/** Mail, die gerade im Fenster angezeigt wird */
+	let offen = $state<MailTreffer | null>(null);
 
 	const passend = (t: MailTreffer) => store.liste.find((g) => g.id === t.gewinnspiel_id) ?? null;
 
@@ -69,6 +73,7 @@
 					{#if t.empfaenger}<br />an {t.empfaenger}{/if}
 				</p>
 				<p class="warnung">{t.verdacht}</p>
+				{#if t.text}<button class="btn klein mail" onclick={() => (offen = t)}>✉️ Mail anzeigen</button>{/if}
 				<div class="knoepfe">
 					<button class="btn klein" onclick={() => store.trefferErledigt(t.id)}>Verstanden</button>
 					{#if t.link}
@@ -95,6 +100,7 @@
 					{#if g}{t.betreff}<br />{/if}von {t.absender}{#if t.empfangen_am}{" · "}{formatDatum(t.empfangen_am.slice(0, 10))}{/if}
 				</p>
 				<p class="hinweis">Ohne Klick auf den Bestätigungslink zählt die Teilnahme meist nicht.</p>
+				{#if t.text}<button class="btn klein mail" onclick={() => (offen = t)}>✉️ Mail anzeigen</button>{/if}
 				<div class="knoepfe">
 					<button class="btn klein" onclick={() => store.trefferErledigt(t.id)}>Erledigt</button>
 					{#if t.link}
@@ -119,6 +125,7 @@
 				{#if g}<p class="passt">Passt zu: <strong>{g.titel}</strong></p>{/if}
 				{#if t.verdacht}<p class="warnung">{t.verdacht}. Keine Daten oder Zahlungen schicken, bevor du den Absender geprüft hast.</p>{/if}
 				{#if t.auszug}<p class="auszug">{t.auszug}</p>{/if}
+				{#if t.text}<button class="btn klein mail" onclick={() => (offen = t)}>✉️ Mail anzeigen</button>{/if}
 				<div class="knoepfe">
 					<button class="btn klein" onclick={() => store.trefferErledigt(t.id)}>Kein Gewinn</button>
 					<button class="btn klein primaer" onclick={() => gewonnen(t)}>Gewonnen!</button>
@@ -127,6 +134,8 @@
 		{/each}
 	</section>
 {/if}
+
+{#if offen}<MailAnsicht mail={offen} onZu={() => (offen = null)} />{/if}
 
 {#if reihe}
 	<div class="durch" role="dialog" aria-label="Bestätigungen nacheinander">
@@ -280,6 +289,9 @@
 		line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	.mail {
+		justify-self: start;
 	}
 	.knoepfe {
 		display: flex;

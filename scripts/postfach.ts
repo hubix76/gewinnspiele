@@ -68,6 +68,7 @@ const neueBestaetigungen: { betreff: string; titel: string | null; link: string 
 const bestaetigungIgnoriert: string[] = [];
 const fremdeAbsender: string[] = [];
 const absagen: string[] = [];
+const nurWerbung: string[] = [];
 let newsletterNeu = 0;
 const neueHinweise: { titel: string; von: string; link: string; frist: string | null }[] = [];
 const andereHinweise: string[] = [];
@@ -198,6 +199,11 @@ if (sperrFehler) log('Hinweis: Spam-Melder noch nicht eingerichtet (supabase/007
 const spamAktiv = !sperrFehler;
 const gesperrt = new Set((sperrDaten ?? []).map((x: { alias: string }) => x.alias.toLowerCase()));
 const SPERR_ORDNER = 'Gesperrt';
+
+// Voller Mailtext fuer den Knopf "Mail anzeigen", sobald die Spalte existiert
+const { error: textFehler } = await db.from('mail_treffer').select('text').limit(1);
+if (textFehler) log('Hinweis: „Mail anzeigen“ noch nicht eingerichtet (supabase/010-mail-text.sql ausführen). ' + textFehler.message);
+const mailText = (t: string) => t.replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 20000) || null;
 let aliasPostNeu = 0;
 let aliasPostFremd = 0;
 let verschoben = 0;
@@ -218,6 +224,7 @@ for (const pfad of ordner) {
 			const von = mail.from?.value?.[0];
 			// Eigene Erinnerungs-Mails nicht auswerten
 			if ((von?.address ?? '').toLowerCase() === imapUser.toLowerCase()) continue;
+			const abmeldeImText = abmeldeLinkImText(typeof mail.html === 'string' ? mail.html : '', mail.text ?? '');
 			const b = bewerten(
 				{
 					empfaenger,
@@ -225,7 +232,9 @@ for (const pfad of ordner) {
 					absenderName: von?.name ?? '',
 					betreff: mail.subject ?? '',
 					text: mail.text ?? String(mail.html || '').replace(/<[^>]+>/g, ' '),
-					html: typeof mail.html === 'string' ? mail.html : ''
+					html: typeof mail.html === 'string' ? mail.html : '',
+					newsletter: !!(mail.headers.get('list-unsubscribe') || abmeldeImText),
+					datum: mail.date
 				},
 				liste as Gewinnspiel[],
 				aliasDomain
@@ -264,7 +273,7 @@ for (const pfad of ordner) {
 			}
 
 			// Bestaetigungs-Mails sind noch kein Newsletter, ihr Abmeldelink waere verfrueht
-			const ersatz = b.bestaetigung ? null : abmeldeLinkImText(typeof mail.html === 'string' ? mail.html : '', mail.text ?? '');
+			const ersatz = b.bestaetigung ? null : abmeldeImText;
 			await newsletterMerken(von, mail.headers.get('list-unsubscribe'), b.alias, b.gewinnspiel?.id ?? null, mail.date, ersatz);
 
 			// Newsletter (keine Gewinn-, Bestaetigungs- oder Absage-Mail): nach Gewinnspiel-Hinweisen suchen
@@ -285,6 +294,7 @@ for (const pfad of ordner) {
 				}
 			}
 
+			if (b.nurWerbung) nurWerbung.push(`${mail.subject ?? ''} (${b.gewinnspiel?.titel})`);
 			if (!b.gewinn && !b.bestaetigung) continue;
 
 			// Bestaetigungen nur fuer eigene Teilnahmen, fremde Absender als Warnung
@@ -315,6 +325,7 @@ for (const pfad of ordner) {
 						empfangen_am: mail.date?.toISOString() ?? null,
 						verdacht: b.gewinn ? b.verdacht : fremd,
 						erledigt: alsErledigt,
+						...(textFehler ? {} : { text: mailText(mail.text ?? '') }),
 						...(b.bestaetigung ? { art: 'bestaetigung', link: b.bestaetigungsLink } : {})
 					},
 					{ onConflict: 'user_id,message_id', ignoreDuplicates: true }
@@ -330,6 +341,17 @@ for (const pfad of ordner) {
 					.eq('message_id', messageId)
 					.is('link', null);
 				if (eLink) log('Link nachtragen fehlgeschlagen (supabase/009 ausführen?): ' + eLink.message);
+			}
+			// Karten von frueher, die noch offen sind: Mailtext nachtragen
+			if (!e2 && !neu?.length && !textFehler) {
+				const { error: eText } = await db
+					.from('mail_treffer')
+					.update({ text: mailText(mail.text ?? '') })
+					.eq('user_id', userId)
+					.eq('message_id', messageId)
+					.eq('erledigt', false)
+					.is('text', null);
+				if (eText) log('Mailtext nachtragen fehlgeschlagen: ' + eText.message);
 			}
 			if (e2) continue;
 			if (neu?.length && fremd) fremdeAbsender.push(`${mail.subject ?? ''} von ${von?.address ?? '?'} an ${b.alias}`);
@@ -357,6 +379,7 @@ log(`${neueBestaetigungen.length} neue Bestätigungs-Mails, ${newsletterNeu} neu
 log(`${neueHinweise.length} neue Gewinnspiel-Hinweise aus Newslettern (Reise), ${andereHinweise.length} andere übersprungen.`);
 neueHinweise.forEach((h) => log(`- 📰 ${h.titel} (${h.von})${h.frist ? ' bis ' + h.frist : ''}: ${h.link}`));
 andereHinweise.forEach((t) => log(`- ⏭️ kein Reise-Bezug: ${t}`));
+nurWerbung.forEach((t) => log(`- ⏭️ Werbung für laufendes Gewinnspiel, kein Gewinn: ${t}`));
 absagen.forEach((t) => log(`- ❌ Absage erkannt, auf „Nicht gewonnen“ gesetzt: ${t}`));
 fremdeAbsender.forEach((t) => log(`- ⚠️ Fremder Absender an Alias: ${t}`));
 bestaetigungIgnoriert.forEach((t) => log(`- ⏭️ Bestätigung übersprungen: ${t}`));
